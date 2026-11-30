@@ -69,6 +69,7 @@ export default function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [pwaDone, setPwaDone] = useState(() => localStorage.getItem('omnicrm_pwa_done') === '1');
+  const [guidesTick, setGuidesTick] = useState(0);
   const [invFilter, setInvFilter] = useState('all'); // all | draft | sent | partial | paid | overdue
   const [onboardDone, setOnboardDone] = useState(() => localStorage.getItem('omnicrm_onboard_done') === '1');
   const [staffOnboardDone, setStaffOnboardDone] = useState(() => localStorage.getItem('omnicrm_staff_onboard_done') === '1');
@@ -701,6 +702,47 @@ export default function App() {
     account: ['You are in Accounts', 'Raise invoices, confirm payments and watch the wallet from the sidebar. Receipts from reps wait for your confirmation.'],
   };
 
+  // section onboarding guides: every account gets direction in every section it can see
+  const SECTION_GUIDES = {
+    dashboard: ['home', 'Your dashboard', 'Everything your department owns, at a glance. The pills here switch departments; the sidebar opens every section. Zuri (bottom right) answers questions about your data.'],
+    customers: ['users', 'Customer Book', 'Every customer your business deals with. Add them with their details and tags, then open a Ledger on any customer to see their running balance and history.'],
+    pipeline: ['kanban', 'Sales Pipeline', 'Deals move through stages here: lead, engaged, proposal, negotiation, won. Advance a customer as the deal progresses.'],
+    inbox: ['chat', 'Inbox', 'All your channels in one place: WhatsApp, Instagram, Messenger, TikTok and Email tabs. Claim a conversation, reply, and keep it moving.'],
+    invoices: ['receipt', 'Invoicing', 'Create invoices from your product catalog, add VAT optionally, and share the payment link. Payments land in the wallet and the customer ledger.'],
+    orders: ['package', 'Orders', 'Reps raise orders here, management approves them, and approved orders become invoices automatically.'],
+    mail: ['mail', 'Team Chat', 'Internal messaging for the whole team. # General is company-wide, your department has its own channel, and you can DM colleagues directly.'],
+    followups: ['phone', 'Follow-ups', 'Customers waiting to hear back, with due dates and times. Red means overdue, act on those first.'],
+    feedback: ['file', 'Feedback', 'Customer feedback collected by the team. Review what people are saying and respond from here.'],
+    reports: ['chart', 'Reports', 'The business numbers in one view: sales, receivables, stock and performance by period.'],
+    portal: ['user', 'My Portal', 'Your personal workspace: your activity, payslips, commissions and tasks.'],
+    ads: ['megaphone', 'Ads Studio', 'AI-assisted advertising for Meta and Google, managed for you. Spend analytics and recommendations included.'],
+    wallet: ['wallet', 'Wallet', 'The company money trail: every payment in and out, with the full transaction history.'],
+    expenses: ['receipt', 'Expenses', 'Log business expenses with categories and dates. Accounts and HR see the full picture; you see your own entries.'],
+    profile: ['user', 'Profile', 'Your company details, logo and bank information. These print on your invoices, so keep them current.'],
+    settings: ['sliders', 'Settings', 'Integrations, staff, feature access and your data exports. Owner territory.'],
+  };
+  const dismissGuide = (v) => {
+    const email = jwtPayload()?.email || 'anon';
+    const store = JSON.parse(localStorage.getItem('omnicrm_guides_done') || '{}');
+    store[`${email}:${v}`] = 1;
+    localStorage.setItem('omnicrm_guides_done', JSON.stringify(store));
+    setGuidesTick((t) => t + 1);
+  };
+  const guideDone = (v) => {
+    try { return !!JSON.parse(localStorage.getItem('omnicrm_guides_done') || '{}')[`${jwtPayload()?.email || 'anon'}:${v}`]; } catch { return false; }
+  };
+  const GuideCard = ({ v }) => {
+    const g = SECTION_GUIDES[v];
+    if (!g) return null;
+    return (
+      <div className="guide-card">
+        <div className="guide-ico"><Icon name={g[0]} size={16} /></div>
+        <div className="guide-body"><b>{g[1]}</b><p>{g[2]}</p></div>
+        <button className="btn-ghost sm" onClick={() => dismissGuide(v)}>Got it</button>
+      </div>
+    );
+  };
+
   const depts = [
     ['sales', 'trend', 'Sales'],
     ['support', 'buoy', 'Support'],
@@ -846,6 +888,9 @@ export default function App() {
             }}><Icon name="left" size={13} /> Return to Platform Console</button>
           </div>
         )}
+        {me && !me?.guest && view !== 'dashboard' && !guideDone(view) && SECTION_GUIDES[view] && (
+          <GuideCard v={view} />
+        )}
         {view === 'dashboard' && dash && (
           <>
             <h1>{greeting()}{me?.name ? `, ${me.name.split(' ')[0]}` : ''}{me?.dept ? <span className="dept-tag">{me.dept}</span> : null}{me?.guest ? <span className="dept-tag guest-tag">read-only</span> : null}</h1>
@@ -855,6 +900,7 @@ export default function App() {
                 <button className="btn-primary sm" onClick={() => { localStorage.setItem('omnicrm_pwa_done', '1'); setPwaDone(true); }}>Got it</button>
               </div>
             )}
+            {me && !me?.guest && !guideDone('dashboard') && <GuideCard v="dashboard" />}
             {me?.dept && !staffOnboardDone && !me?.guest && (
               (() => {
                 const [title, text] = ROLE_EXPLAINERS[me.dept] || ['Your workspace', 'The sidebar shows only what your department can access. If you need access to something else, ask the owner to change your department.'];
