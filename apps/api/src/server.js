@@ -250,6 +250,87 @@ app.put('/contacts/:id/ledger/:entryId', { preHandler: requireAuth }, async (req
   return { ok: true };
 });
 
+// quick interaction log (Zorai-style): type + note + follow-up date & time, one tap from a contact
+app.post('/contacts/:id/interactions', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  const c = db.prepare('SELECT id, next_followup_date FROM contacts WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!c) return reply.code(404).send({ error: 'Contact not found' });
+  const { type, note, followup_date, followup_time } = req.body || {};
+  const kind = ['call', 'whatsapp', 'email', 'meeting'].includes(type) ? type : 'note';
+  const body = `[${kind}]${note ? ` ${String(note).slice(0, 400)}` : ''}`;
+  db.prepare("INSERT INTO activities (user_id, contact_id, kind, channel, body) VALUES (?, ?, 'interaction', ?, ?)")
+    .run(req.user.id, c.id, kind, body);
+  if (followup_date) {
+    db.prepare('UPDATE contacts SET next_followup_date = ?, next_followup_time = ? WHERE id = ? AND user_id = ?')
+      .run(followup_date, followup_time || null, c.id, req.user.id);
+  }
+  return { ok: true };
+});
+
+// a contact's interaction history (newest first)
+app.get('/contacts/:id/interactions', { preHandler: requireAuth }, async (req, reply) => {
+  const c = db.prepare('SELECT id, next_followup_date, next_followup_time FROM contacts WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!c) return reply.code(404).send({ error: 'Contact not found' });
+  const rows = db.prepare("SELECT id, kind, channel, body, created_at FROM activities WHERE contact_id = ? AND user_id = ? AND kind = 'interaction' ORDER BY id DESC LIMIT 50").all(c.id, req.user.id);
+  return { next_followup_date: c.next_followup_date, next_followup_time: c.next_followup_time, interactions: rows };
+});
+
+// ---- CSV import & export (your data is yours) ----
+const csvCell = (v) => {
+  const s = String(v ?? '');
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+
+app.post('/contacts/import', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  const { csv_text } = req.body || {};
+  if (!csv_text || !String(csv_text).trim()) return reply.code(400).send({ error: 'Paste CSV rows to import.' });
+  const lines = String(csv_text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return reply.code(400).send({ error: 'No rows found.' });
+  const { cfg } = tierOf(req.user.id);
+  let imported = 0, skipped = 0, capHit = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const cells = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+    if (i === 0 && /name/i.test(cells[0] || '')) continue; // header row
+    const [name, company, phone, email, tags, debtRaw, debtNote] = cells;
+    if (!name && !company) { skipped++; continue; }
+    const usage = tierUsage(req.user.id);
+    if (cfg.contact_cap > 0 && usage.contacts >= cfg.contact_cap) { capHit++; continue; }
+    const debt = Number(debtRaw || 0) || 0;
+    const hasNote = String(debtNote || '').trim().length > 0;
+    const info = db.prepare(`INSERT INTO contacts (user_id, name, company, phone, email, tags, status, debt_ngn) VALUES (?, ?, ?, ?, ?, ?, 'new', 0)`)
+      .run(req.user.id, name || null, company || null, phone || null, email || null, tags || 'lead');
+    if (debt !== 0) {
+      postLedger(req.user.id, info.lastInsertRowid, debt > 0 ? 'debit' : 'credit', Math.abs(debt), 'opening_balance', null, hasNote ? debtNote.trim() : null, req.user.name || req.user.email, hasNote ? 0 : 1);
+    }
+    imported++;
+  }
+  return { imported, skipped, cap_hit: capHit };
+});
+
+app.get('/export/contacts.csv', { preHandler: requireAuth }, async (req, reply) => {
+  const rows = db.prepare('SELECT name, company, phone, email, tags, status, deal_value_ngn, debt_ngn, next_followup_date, next_followup_time FROM contacts WHERE user_id = ? ORDER BY id').all(req.user.id);
+  const out = ['name,company,phone,email,tags,status,deal_value_ngn,debt_ngn,next_followup_date,next_followup_time'];
+  for (const r of rows) out.push([r.name, r.company, r.phone, r.email, r.tags, r.status, r.deal_value_ngn, r.debt_ngn, r.next_followup_date, r.next_followup_time].map(csvCell).join(','));
+  return reply.header('Content-Type', 'text/csv').header('Content-Disposition', 'attachment; filename="omnicrm-contacts.csv"').send(out.join('\n'));
+});
+
+app.get('/export/invoices.csv', { preHandler: requireAuth }, async (req, reply) => {
+  const rows = db.prepare(`SELECT i.number, c.company, c.name AS contact, i.status, i.issue_date, i.due_date, i.currency, i.subtotal, i.tax, i.total, i.paid_ngn, i.ngn_total
+    FROM invoices i LEFT JOIN contacts c ON c.id = i.contact_id WHERE i.user_id = ? ORDER BY i.id`).all(req.user.id);
+  const out = ['number,customer,status,issue_date,due_date,currency,subtotal,tax,total,paid_ngn,ngn_total'];
+  for (const r of rows) out.push([r.number, r.company || r.contact, r.status, r.issue_date, r.due_date, r.currency, r.subtotal, r.tax, r.total, r.paid_ngn || 0, r.ngn_total].map(csvCell).join(','));
+  return reply.header('Content-Type', 'text/csv').header('Content-Disposition', 'attachment; filename="omnicrm-invoices.csv"').send(out.join('\n'));
+});
+
+app.get('/export/ledger.csv', { preHandler: requireAuth }, async (req, reply) => {
+  const rows = db.prepare(`SELECT l.direction, l.amount_ngn, l.balance_after, l.source, l.source_ref, l.note, l.created_by, l.created_at, c.company, c.name AS contact
+    FROM contact_ledger l LEFT JOIN contacts c ON c.id = l.contact_id WHERE l.user_id = ? ORDER BY l.id`).all(req.user.id);
+  const out = ['contact,company,direction,amount_ngn,balance_after,source,source_ref,note,created_by,created_at'];
+  for (const r of rows) out.push([r.contact, r.company, r.direction, r.amount_ngn, r.balance_after, r.source, r.source_ref, r.note, r.created_by, r.created_at].map(csvCell).join(','));
+  return reply.header('Content-Type', 'text/csv').header('Content-Disposition', 'attachment; filename="omnicrm-ledger.csv"').send(out.join('\n'));
+});
+
 // ---- deals ----
 app.get('/deals', { preHandler: requireAuth }, async (req) => {
   const rows = db.prepare(`SELECT d.*, c.name AS contact_name FROM deals d LEFT JOIN contacts c ON c.id = d.contact_id WHERE d.user_id = ? ORDER BY d.created_at DESC`)
@@ -308,7 +389,7 @@ app.get('/dashboard', { preHandler: requireAuth }, async (req) => {
 // ---- AI follow-up engine (v0: rule-based; LLM hook comes next) ----
 app.get('/ai/followups', { preHandler: requireAuth }, async (req) => {
   const userId = req.user.id;
-  const due = db.prepare(`SELECT id, name, company, phone, next_action, next_followup_date, debt_ngn FROM contacts
+  const due = db.prepare(`SELECT id, name, company, phone, next_action, next_followup_date, next_followup_time, debt_ngn FROM contacts
     WHERE user_id = ? AND next_followup_date IS NOT NULL AND next_followup_date <= date('now')`).all(userId);
   const followups = due.map((c) => {
     let draft;
@@ -317,7 +398,7 @@ app.get('/ai/followups', { preHandler: requireAuth }, async (req) => {
     } else {
       draft = `Hi ${c.name}, just following up on the proposal I sent. Happy to walk you through the tier that suits your needs, 15 minutes is all I would need. Would this week work for a call?`;
     }
-    return { contact_id: c.id, name: c.name, company: c.company, draft, reason: c.next_action || 'follow-up due' };
+    return { contact_id: c.id, name: c.name, company: c.company, draft, reason: c.next_action || 'follow-up due', followup_date: c.next_followup_date, followup_time: c.next_followup_time || null };
   });
   return { followups };
 });
@@ -1427,6 +1508,106 @@ app.get('/inbound/signups', { preHandler: requireAuth }, async (req, reply) => {
   const pendingSync = db.prepare('SELECT COUNT(*) AS n FROM sheet_sync_queue WHERE synced = 0').get().n;
   const syncedCount = db.prepare('SELECT COUNT(*) AS n FROM sheet_sync_queue WHERE synced = 1').get().n;
   return { signups, pending_sync: pendingSync, synced_count: syncedCount };
+});
+
+// ---- Zuri: the in-app AI agent for registered orgs (rule-first, LLM conversational layer) ----
+const HOW_TO_INDEX = {
+  'add customer': "Customers → + Add customer. If they owe you money, enter it with a note saying where the debt came from, it becomes a permanent ledger entry.",
+  'add product': "Dashboard → Departments → Products → + Add product. Products power your invoices and inventory.",
+  'invoice': "Invoicing → + New Invoice. Pick a customer and products, VAT is optional, then share the pay link.",
+  'payment': "Open the invoice → Payments → Record a payment. Accounts confirms it and the ledger credits automatically.",
+  'import': "Customers → Import. Paste CSV rows (name,company,phone,email,tags,debt_ngn,debt_note).",
+  'export': "Settings → Data. Download contacts, invoices or the ledger as CSV anytime.",
+  'log': "Open a customer → Ledger → Log interaction. Record calls, WhatsApp chats, emails or meetings with a follow-up date and time.",
+  'team': "Settings → Add staff. Give them a department and login; they only see their department's sections.",
+  'logo': "Profile → Company logo → Upload. It shows on your invoices and across the app.",
+};
+
+function zuriOrgReply(message, ctx) {
+  const m = String(message || '').toLowerCase();
+  const has = (...w) => w.some((x) => m.includes(x));
+  // data lookups
+  if (has('owe', 'debt', 'debtor', 'who owes')) {
+    const names = ctx.debtors.slice(0, 6).map((d) => `${d.company || d.name} (₦${Number(d.debt_ngn).toLocaleString()})`).join(', ');
+    return ctx.debtors.length ? `Here are your customers with outstanding balances: ${names}.` : 'No customer owes you right now. Every balance is traceable in the customer Ledger.';
+  }
+  if (has('unpaid', 'not paid', 'pending invoice', 'receivable')) {
+    return ctx.unpaid.length ? `You have ${ctx.unpaid.length} unpaid invoice(s): ${ctx.unpaid.slice(0, 5).map((i) => `${i.number} (₦${Number(i.ngn_total || i.total).toLocaleString()})`).join(', ')}.` : 'No unpaid invoices.';
+  }
+  if (has('stock', 'inventory level', 'low stock')) {
+    return ctx.low.length ? `Low stock: ${ctx.low.slice(0, 5).map((p) => `${p.name} (${p.stock} left)`).join(', ')}.` : 'No products are low on stock.';
+  }
+  if (has('follow', 'due today')) {
+    return ctx.followups.length ? `You have ${ctx.followups.length} follow-up(s) due: ${ctx.followups.slice(0, 5).map((f) => f.company || f.name).join(', ')}.` : 'No follow-ups due.';
+  }
+  if (has('wallet', 'balance', 'my money')) {
+    return `Your wallet balance is ₦${Number(ctx.wallet).toLocaleString()}.`;
+  }
+  // tier / access diagnostics
+  if (has('inbox', 'whatsapp', 'instagram', 'tiktok', 'messenger', 'channel')) {
+    if (ctx.tier === 'basic') return `Your Basic plan doesn't include inbox channels. Upgrade to Start (₦24,999/mo) for WhatsApp, or Grow (₦39,999/mo) for all five channels.`;
+    if (ctx.tier === 'start') return `Your Start plan includes WhatsApp only. Instagram, Messenger, TikTok and Email unlock on Grow (₦39,999/mo).`;
+    return `Your ${ctx.tier} plan includes: ${ctx.channels.join(', ')}. Connect them from Inbox → the channel tab → Connect.`;
+  }
+  if (has('why can', 'cannot', "can't", 'not see', 'missing', 'where is', 'upgrade')) {
+    return `Your ${ctx.tier} plan includes: ${ctx.sections.join(', ')}. Anything else needs an upgrade. Caps: ${ctx.staff} of ${ctx.staffCap || 'unlimited'} staff, ${ctx.contacts} of ${ctx.contactCap || 'unlimited'} contacts.`;
+  }
+  // how-do-I
+  for (const [key, answer] of Object.entries(HOW_TO_INDEX)) {
+    if (m.includes(key)) return answer;
+  }
+  return null;
+}
+
+app.post('/zuri/org/chat', { preHandler: requireAuth }, async (req, reply) => {
+  const { message } = req.body || {};
+  if (!message) return reply.code(400).send({ error: 'message is required' });
+  const uid = req.user.id;
+  const m = String(message).toLowerCase();
+  // escalation: registered users asking for a human route to the owner's inbound desk
+  if (['human', 'agent', 'real person', 'talk to', 'speak to', 'support team', 'call me'].some((w) => m.includes(w))) {
+    db.prepare('INSERT INTO notifications (user_id, staff_id, kind, message) VALUES (?, NULL, ?, ?)')
+      .run(INBOUND_ADMIN_ID, 'zuri_escalation', `${req.user.email} (${req.user.business_name || 'org'}) asked Zuri for a human: "${String(message).slice(0, 200)}"`);
+    aiAuditLog(uid, 'zuri_escalation', null, message, 'rules');
+    return { reply: "I've flagged this to the OmniCRM team. They'll reach you here in the app shortly. In the meantime I can still answer questions about your data, invoices, or how features work.", escalated: true };
+  }
+  const ctx = {
+    tier: (tierOf(uid) || {}).tier || 'scale',
+    channels: (tierOf(uid).cfg?.channels || []),
+    sections: (tierOf(uid).cfg?.features || []),
+    staffCap: (tierOf(uid).cfg?.staff_cap || 0),
+    contactCap: (tierOf(uid).cfg?.contact_cap || 0),
+    staff: tierUsage(uid).staff,
+    contacts: tierUsage(uid).contacts,
+    debtors: db.prepare('SELECT name, company, debt_ngn FROM contacts WHERE user_id = ? AND debt_ngn > 0 ORDER BY debt_ngn DESC LIMIT 6').all(uid),
+    unpaid: db.prepare("SELECT number, total, ngn_total FROM invoices WHERE user_id = ? AND status IN ('sent','partial','overdue') ORDER BY id DESC LIMIT 5").all(uid),
+    low: db.prepare('SELECT name, stock FROM products WHERE user_id = ? AND stock <= low_stock_at ORDER BY stock ASC LIMIT 5').all(uid),
+    followups: db.prepare("SELECT company, name FROM contacts WHERE user_id = ? AND next_followup_date IS NOT NULL AND next_followup_date <= date('now') LIMIT 5").all(uid),
+    wallet: db.prepare('SELECT balance_ngn FROM wallets WHERE user_id = ?').get(uid)?.balance_ngn || 0,
+  };
+  const rule = zuriOrgReply(message, ctx);
+  if (rule) {
+    aiAuditLog(uid, 'zuri_org', null, `Q: ${String(message).slice(0, 160)} → A: ${rule.slice(0, 160)}`, 'rules');
+    return { reply: rule, source: 'rules' };
+  }
+  let llmReply = null;
+  if (process.env.LLM_API_KEY) {
+    llmReply = await askLLM(
+      `You are Zuri inside OmniCRM, helping a registered user of the "${ctx.tier}" plan. Their sections: ${ctx.sections.join(', ')}. Keep answers under 70 words, honest, no invented features. You can read their org: ${ctx.contacts} contacts, ${ctx.staff} staff, ${ctx.debtors.length} debtors, ${ctx.unpaid.length} unpaid invoices, ${ctx.low.length} low-stock products, wallet ₦${Number(ctx.wallet).toLocaleString()}. If they ask for a human or something you cannot do, tell them you are flagging the team.`,
+      `User: ${message}`,
+    );
+  }
+  const replyText = llmReply || "I can help with your data (who owes you, unpaid invoices, low stock, follow-ups, wallet), how-to questions (adding customers, invoices, payments, import/export), and plan limits. Ask one of those, or say 'talk to a human'.";
+  aiAuditLog(uid, 'zuri_org', null, `Q: ${String(message).slice(0, 160)} → A: ${replyText.slice(0, 160)}`, llmReply ? 'llm' : 'rules');
+  return { reply: replyText, source: llmReply ? 'llm' : 'fallback' };
+});
+
+// owner's live feed of everything Zuri handles across orgs
+app.get('/inbound/zuri-feed', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.id !== INBOUND_ADMIN_ID) return reply.code(403).send({ error: 'Inbound desk is only visible to the inbound admin.' });
+  const rows = db.prepare(`SELECT a.*, u.email, u.business_name FROM ai_audit a JOIN users u ON u.id = a.user_id
+    WHERE a.kind IN ('zuri_org', 'zuri_escalation') ORDER BY a.id DESC LIMIT 30`).all();
+  return { rows };
 });
 
 // ---- org feature switches (admin) ----
