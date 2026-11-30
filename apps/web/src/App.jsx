@@ -326,8 +326,8 @@ export default function App() {
   }, [view, token]);
 
   const login = async (email, password) => {
-    if (sessionStorage.getItem('omnicrm_demo') && email !== 'guest@omnicrm.ng') {
-      throw new Error('This demo link is guest-only. Sign in with guest@omnicrm.ng / guest-demo, or open the app without the demo link to sign in as an admin.');
+    if (sessionStorage.getItem('omnicrm_demo') && email !== 'guest@zoriaaccess.com') {
+      throw new Error('This demo link is guest-only. Sign in with guest@zoriaaccess.com / guest-demo, or open the app without the demo link to sign in as an admin.');
     }
     const d = await api('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
     localStorage.setItem(tokenKey, d.token);
@@ -338,11 +338,7 @@ export default function App() {
   };
   const register = async (email, password, name, business_name, address, phone, account_number, bank_name, logo_data_url) => {
     const d = await api('/auth/register', { method: 'POST', body: JSON.stringify({ email, password, name, business_name, address, phone, account_number, bank_name, logo_data_url }) });
-    localStorage.setItem(tokenKey, d.token);
-    setAuthMode('landing');
-    setView('dashboard');
-    setMe(d.user);
-    setToken(d.token);
+    return d;
   };
   const logout = () => { localStorage.removeItem(tokenKey); setToken(null); setAuthMode('landing'); setDash(null); setContacts([]); };
 
@@ -788,7 +784,7 @@ export default function App() {
       <main className="main">
         <div className="topbar">
           <button className="icon-btn hamburger" onClick={() => setDrawerOpen(true)} aria-label="Open menu"><Icon name="menu" size={22} /></button>
-          <div className="logo topbar-logo clickable" onClick={() => { setAuthMode('landing'); setView('dashboard'); }}>{orgProfile?.logo_url ? <img className="logo-mark-img" src={orgLogoSrc(orgProfile.logo_url)} alt="logo" /> : <BrandMark className="logo-mark-img" />}<div><b><span className="wm-omni">Zoria Access</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
+          <div className="logo topbar-logo clickable" onClick={() => { setAuthMode('landing'); setView('dashboard'); }}>{orgProfile?.logo_url ? <img className="logo-mark-img" src={orgLogoSrc(orgProfile.logo_url)} alt="logo" /> : <BrandMark className="logo-mark-img" />}<div><b><span className="wm-omni">Zoria Access</span><span className="wm-crm">CRM</span></b><span>beta</span></div></div>
           <div className="topbar-actions">
             <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle dark mode">
               <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} />
@@ -964,7 +960,7 @@ export default function App() {
                 {inbound.signups.slice(0, 8).map((s) => (
                   <div key={s.id} className="inv-line">
                     <span><b>{s.business_name}</b> · {s.email}</span>
-                    <span className="muted" style={{ fontSize: 11 }}>{String(s.created_at || '').slice(0, 10)}</span>
+                    <span className="muted" style={{ fontSize: 11 }}>{String(s.created_at || '').slice(0, 10)} · <span className={`chip ${s.email_verified ? 'closed' : 'low'}`}>{s.email_verified ? 'verified' : 'pending'}</span></span>
                   </div>
                 ))}
               </div>
@@ -3248,11 +3244,13 @@ function SuperAdminApp() {
   const [demoOrg, setDemoOrg] = useState('');
   const [demoLabel, setDemoLabel] = useState('');
   const [featureOrg, setFeatureOrg] = useState(null); // org id with the feature panel open
+  const [signupEmails, setSignupEmails] = useState(null); // email-verification ledger
   const [loaded, setLoaded] = useState(false);
   const load = async () => {
     try {
       const [s, o, a, dl] = await Promise.all([api('/platform/summary'), api('/platform/orgs'), api('/platform/audit'), api('/platform/demo-links')]);
       setSummary(s); setOrgs(o.orgs || []); setAuditRows(a.rows || []); setDemoLinks(dl.links || []);
+      api('/platform/signup-emails').then(setSignupEmails).catch(() => {});
     } catch (e) { console.error(e); }
     setLoaded(true);
   };
@@ -3262,7 +3260,7 @@ function SuperAdminApp() {
   return (
     <div className="platform-shell">
       <header className="platform-top">
-        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span class="wm-crm">CRM</span></b><span>platform console</span></div></div>
+        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span className="wm-crm">CRM</span></b><span>platform console</span></div></div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span className="chip closed">super admin</span>
           <button className="btn-ghost sm" onClick={load}>Refresh</button>
@@ -3282,6 +3280,17 @@ function SuperAdminApp() {
               <div className="kpi"><div className="label">Paid invoices</div><div className="value">{fmt(summary?.invoices_paid_value)}</div></div>
               <div className="kpi"><div className="label">Wallet balances</div><div className="value">{fmt(summary?.wallet_balances)}</div></div>
               <div className="kpi"><div className="label">AI calls today</div><div className="value">{summary?.ai_calls_today ?? 0}</div></div>
+            </div>
+            <div className="card">
+              <h3><Icon name="mail" size={15} /> Signup emails <span className="chip closed">{signupEmails?.verified_count ?? 0} verified</span> <span className="chip low">{signupEmails?.pending_count ?? 0} pending</span></h3>
+              <p className="muted" style={{ fontSize: 12.5 }}>Every signup email and its verification status, fed live to the "Zoria Access - Signup Emails" sheet. Super admin sees everything.</p>
+              {(signupEmails?.rows || []).length === 0 && <p className="muted">No signup events yet.</p>}
+              {(signupEmails?.rows || []).slice(0, 12).map((r) => (
+                <div key={r.id} className="inv-line">
+                  <span><b>{r.email}</b> · {r.org}</span>
+                  <span className="muted" style={{ fontSize: 11 }}>{r.event} · {String(r.created_at || '').slice(0, 16)} · <span className={`chip ${r.email_verified ? 'closed' : 'low'}`}>{r.email_verified ? 'verified' : 'pending'}</span>{r.synced ? ' · in sheet' : ' · syncing'}</span>
+                </div>
+              ))}
             </div>
             <div className="card">
               <h3><Icon name="building" size={15} /> Organizations</h3>
@@ -3477,15 +3486,15 @@ function Landing({ onLogin, onStart, theme, onToggleTheme }) {
     ['globe', 'Medium & Enterprise', 'Facility managers, distributors, franchises, dashboards for every department.'],
   ];
   const tiers = [
-    ['Basic', '₦13,999', '/month', '₦152,869/yr', ['Products & stock levels', 'Invoice generation', 'Expense tracking', '1 user, 100 customer records'], 'Start with Basic'],
-    ['Start', '₦24,999', '/month', '₦272,989/yr', ['Everything in Basic', 'Full customer CRM & pipeline', 'WhatsApp inbox', 'Follow-ups & community support'], 'Start free trial'],
-    ['Grow', '₦39,999', '/month', '₦436,789/yr', ['Everything in Start', 'Instagram, Messenger, TikTok & Email inbox', 'Zuri AI drafts + invoicing', 'Inventory, expenses & wallet'], 'Start free trial'],
-    ['Scale', '₦59,999', '/month', '₦655,189/yr', ['Everything in Grow', 'HR & payroll suite', 'Ads Studio (pay % of ad spend)', 'Priority support'], 'Talk to us'],
+    ['Basic', '₦13,999', '/month', '₦152,869/yr', ['1 user, 100 customer records', 'Products & stock levels', 'Invoice generation', 'Expense tracking'], 'Start with Basic'],
+    ['Start', '₦24,999', '/month', '₦272,989/yr', ['3 users, 500 customer records', 'Full customer CRM & pipeline', 'WhatsApp inbox', 'Follow-ups & community support'], 'Start free trial'],
+    ['Grow', '₦39,999', '/month', '₦436,789/yr', ['10 users, 5,000 customer records', 'Instagram, Messenger, TikTok & Email inbox', 'Zuri AI drafts + invoicing', 'Inventory, expenses & wallet'], 'Start free trial'],
+    ['Scale', '₦59,999', '/month', '₦655,189/yr', ['Unlimited users & customer records', 'HR & payroll suite', 'Ads Studio (pay % of ad spend)', 'Priority support'], 'Talk to us'],
   ];
   return (
     <div className="landing">
       <header className="landing-nav">
-        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
+        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span className="wm-crm">CRM</span></b><span>beta</span></div></div>
         <nav className="landing-links">
           <a href="#features">Features</a>
           <a href="#categories">Who it's for</a>
@@ -3561,7 +3570,7 @@ function Landing({ onLogin, onStart, theme, onToggleTheme }) {
       </section>
 
       <footer className="landing-footer">
-        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
+        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span className="wm-crm">CRM</span></b><span>beta</span></div></div>
         <p className="muted">Made for Nigerian businesses · Lagos, Nigeria</p>
         <p className="muted">© 2026 Zoria Access CRM · <a href="/privacy.html" style={{ color: 'inherit' }}>Privacy & AI Disclosure</a></p>
       </footer>
@@ -3617,6 +3626,9 @@ function Login({ mode, onSwitch, onBack, onLogin, onRegister }) {
   const [logo, setLogo] = useState(null);
   const [err, setErr] = useState('');
   const [showPw, setShowPw] = useState(false);
+  const [verifyEmail, setVerifyEmail] = useState('');
+  const [verifyLink, setVerifyLink] = useState(null);
+  const [resendMsg, setResendMsg] = useState('');
   const submit = async (e) => {
     e.preventDefault();
     setErr('');
@@ -3631,15 +3643,44 @@ function Login({ mode, onSwitch, onBack, onLogin, onRegister }) {
             fr.readAsDataURL(logo);
           });
         }
-        await onRegister(email, password, name, business, address, phone, accountNumber, bankName, logo_data_url);
+        const d = await onRegister(email, password, name, business, address, phone, accountNumber, bankName, logo_data_url);
+        setVerifyEmail(email);
+        setVerifyLink(d?.verification_url || null);
       }
-    } catch (e2) { setErr(e2.message); }
+    } catch (e2) {
+      if (/verify your email/i.test(e2.message)) { setVerifyEmail(email); setResendMsg(''); }
+      setErr(e2.message);
+    }
   };
+  const resendVerify = async () => {
+    setResendMsg('');
+    try {
+      const d = await api('/auth/resend-verification', { method: 'POST', body: JSON.stringify({ email: verifyEmail }) });
+      setVerifyLink(d.verification_url || null);
+      setResendMsg(d.email_sent ? 'A fresh link is on its way to your inbox.' : 'Fresh link ready below.');
+    } catch (e2) { setResendMsg(e2.message); }
+  };
+  if (verifyEmail) {
+    return (
+      <div className="center login">
+        <div className="card login-card">
+          <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span className="wm-crm">CRM</span></b><span>beta</span></div></div>
+          <h3>Verify your email</h3>
+          <p className="muted">We sent a verification link to <b>{verifyEmail}</b>. Click it to activate your account, then log in.</p>
+          {verifyLink && <p className="muted" style={{ wordBreak: 'break-all' }}>No email yet (sending is being wired up): <a href={verifyLink} target="_blank" rel="noreferrer">open your verification link</a></p>}
+          <button className="btn-primary" onClick={resendVerify}>Resend verification link</button>
+          {resendMsg && <p className="muted">{resendMsg}</p>}
+          <button className="btn-ghost" onClick={() => { setVerifyEmail(''); setVerifyLink(null); setResendMsg(''); setErr(''); onSwitch('login'); }}>I have verified my email, take me to login</button>
+          <button className="btn-ghost back" onClick={onBack}>← Back</button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="center login">
       <div className="card login-card">
         <button className="btn-ghost back" onClick={onBack}>← Back</button>
-        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
+        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span className="wm-crm">CRM</span></b><span>beta</span></div></div>
         <h3>{mode === 'login' ? 'Welcome back' : 'Create your business'}</h3>
         <form onSubmit={submit}>
           {mode === 'register' && (
