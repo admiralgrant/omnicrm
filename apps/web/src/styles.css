@@ -492,3 +492,17 @@ select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-
 .kpi .label { font-size: 10.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-soft); }
 .kpi .value { font-size: 22px; font-weight: 800; letter-spacing: -0.4px; margin-top: 4px; }
 .kpi::after { content: ''; position: absolute; inset: 0 auto auto 0; width: 100%; height: 3px; background: linear-gradient(90deg, var(--accent), transparent); opacity: .85; }
+/* Zuri in-app agent + interaction log + pwa nudge */
+.zuri-org { position: fixed; right: 20px; bottom: 20px; z-index: 90; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.zuri-fab { display: inline-flex; align-items: center; gap: 8px; padding: 13px 18px; border-radius: 999px; border: none; cursor: pointer; font-weight: 700; font-size: 14px; color: #fff; background: linear-gradient(135deg, var(--accent), #0a6e48); box-shadow: 0 10px 26px -8px color-mix(in srgb, var(--accent) 65%, transparent); }
+.zuri-panel { width: 330px; max-width: calc(100vw - 40px); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+.zuri-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.zuri-body { padding: 12px 14px; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.zuri-bubble { padding: 9px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; max-width: 85%; }
+.zuri-bubble.me { align-self: flex-end; background: var(--accent); color: #fff; }
+.zuri-bubble.zuri { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--line); }
+.zuri-send { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.zuri-send input { flex: 1; }
+.followup { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.followup.overdue { background: var(--danger-soft); border-left: 3px solid var(--danger); }
+.pwa-nudge { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 12px; background: linear-gradient(90deg, var(--accent-soft), var(--surface-2)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); margin-bottom: 12px; font-size: 13.5px; flex-wrap: wrap; }
