@@ -3,9 +3,9 @@ import Icon from './Icon.jsx';
 
 const API = '/api';
 const tokenKey = 'omnicrm_token';
-// new OmniCRM brand mark (used everywhere the old "O" used to sit)
+// new Zoria Access CRM brand mark (used everywhere the old "O" used to sit)
 const BrandMark = ({ className }) => (
-  <img className={className || 'logo-mark-img'} src="/brand/omnicrm-mark.png" alt="OmniCRM" />
+  <img className={className || 'logo-mark-img'} src="/brand/zoria-mark.png" alt="Zoria Access CRM" />
 );
 // org logo URL carrying the token so <img> tags can fetch it without an Authorization header
 const orgLogoSrc = (url) => {
@@ -729,7 +729,7 @@ export default function App() {
   return (
     <div className="app">
       <aside className="sidebar">
-        <div className="logo clickable" onClick={() => { setAuthMode('landing'); setView('dashboard'); }}>{orgProfile?.logo_url ? <img className="logo-mark-img" src={orgLogoSrc(orgProfile.logo_url)} alt="logo" /> : <BrandMark className="logo-mark-img" />}<div><b><span className="wm-omni">Omni</span><span className="wm-crm">CRM</span></b><span>beta</span></div></div>
+        <div className="logo clickable" onClick={() => { setAuthMode('landing'); setView('dashboard'); }}>{orgProfile?.logo_url ? <img className="logo-mark-img" src={orgLogoSrc(orgProfile.logo_url)} alt="logo" /> : <BrandMark className="logo-mark-img" />}<div><b><span className="wm-omni">Zoria Access</span><span className="wm-crm">CRM</span></b><span>beta</span></div></div>
         {groupedNav(false)}
         <div className="nav-item logout-item" onClick={logout}><span className="nav-ic"><Icon name="logout" size={17} /></span>Log out</div>
       </aside>
@@ -737,7 +737,7 @@ export default function App() {
       {/* mobile drawer: every destination behind the hamburger */}
       <div className={`drawer-backdrop ${drawerOpen ? 'open' : ''}`} onClick={() => setDrawerOpen(false)} />
       <aside className={`drawer ${drawerOpen ? 'open' : ''}`}>
-        <div className="logo clickable" onClick={() => { setAuthMode('landing'); setView('dashboard'); }}>{orgProfile?.logo_url ? <img className="logo-mark-img" src={orgLogoSrc(orgProfile.logo_url)} alt="logo" /> : <BrandMark className="logo-mark-img" />}<div><b><span className="wm-omni">Omni</span><span className="wm-crm">CRM</span></b><span>beta</span></div></div>
+        <div className="logo clickable" onClick={() => { setAuthMode('landing'); setView('dashboard'); }}>{orgProfile?.logo_url ? <img className="logo-mark-img" src={orgLogoSrc(orgProfile.logo_url)} alt="logo" /> : <BrandMark className="logo-mark-img" />}<div><b><span className="wm-omni">Zoria Access</span><span className="wm-crm">CRM</span></b><span>beta</span></div></div>
         {groupedNav(true)}
         <div className="nav-item logout-item" onClick={logout}><span className="nav-ic"><Icon name="logout" size={17} /></span>Log out</div>
       </aside>
@@ -745,7 +745,7 @@ export default function App() {
       <main className="main">
         <div className="topbar">
           <button className="icon-btn hamburger" onClick={() => setDrawerOpen(true)} aria-label="Open menu"><Icon name="menu" size={22} /></button>
-          <div className="logo topbar-logo clickable" onClick={() => { setAuthMode('landing'); setView('dashboard'); }}>{orgProfile?.logo_url ? <img className="logo-mark-img" src={orgLogoSrc(orgProfile.logo_url)} alt="logo" /> : <BrandMark className="logo-mark-img" />}<div><b><span class="wm-omni">Omni</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
+          <div className="logo topbar-logo clickable" onClick={() => { setAuthMode('landing'); setView('dashboard'); }}>{orgProfile?.logo_url ? <img className="logo-mark-img" src={orgLogoSrc(orgProfile.logo_url)} alt="logo" /> : <BrandMark className="logo-mark-img" />}<div><b><span className="wm-omni">Zoria Access</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
           <div className="topbar-actions">
             <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle dark mode">
               <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} />
@@ -851,7 +851,7 @@ export default function App() {
             <h1>{greeting()}{me?.name ? `, ${me.name.split(' ')[0]}` : ''}{me?.dept ? <span className="dept-tag">{me.dept}</span> : null}{me?.guest ? <span className="dept-tag guest-tag">read-only</span> : null}</h1>
             {!pwaDone && (
               <div className="pwa-nudge">
-                <span>📲 Add OmniCRM to your home screen for one-tap access. Your browser's share menu has an "Add to Home Screen" option.</span>
+                <span>📲 Add Zoria Access CRM to your home screen for one-tap access. Your browser's share menu has an "Add to Home Screen" option.</span>
                 <button className="btn-primary sm" onClick={() => { localStorage.setItem('omnicrm_pwa_done', '1'); setPwaDone(true); }}>Got it</button>
               </div>
             )}
@@ -3215,7 +3215,7 @@ function SuperAdminApp() {
   return (
     <div className="platform-shell">
       <header className="platform-top">
-        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span class="wm-omni">Omni</span><span class="wm-crm">CRM</span></b><span>platform console</span></div></div>
+        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span class="wm-crm">CRM</span></b><span>platform console</span></div></div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span className="chip closed">super admin</span>
           <button className="btn-ghost sm" onClick={load}>Refresh</button>
@@ -3366,7 +3366,7 @@ function SuperAdminApp() {
 
 function Landing({ onLogin, onStart, theme, onToggleTheme }) {
   const [zuriOpen, setZuriOpen] = useState(false);
-  const [zuriMsgs, setZuriMsgs] = useState([{ who: 'zuri', text: "Hello! I'm Zuri, OmniCRM's assistant. Ask me about pricing, features, or book a demo, I reply instantly, 24/7." }]);
+  const [zuriMsgs, setZuriMsgs] = useState([{ who: 'zuri', text: "Hello! I'm Zuri, Zoria Access's assistant. Ask me about pricing, features, or book a demo, I reply instantly, 24/7." }]);
   const [zuriInput, setZuriInput] = useState('');
   const [zuriBusy, setZuriBusy] = useState(false);
   const zuriSend = async (text) => {
@@ -3438,7 +3438,7 @@ function Landing({ onLogin, onStart, theme, onToggleTheme }) {
   return (
     <div className="landing">
       <header className="landing-nav">
-        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span class="wm-omni">Omni</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
+        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
         <nav className="landing-links">
           <a href="#features">Features</a>
           <a href="#categories">Who it's for</a>
@@ -3457,7 +3457,7 @@ function Landing({ onLogin, onStart, theme, onToggleTheme }) {
           </div>
         )}
         <h1>One affordable platform for every Nigerian business.</h1>
-        <p className="hero-sub">From a one person shop to a multi branch enterprise, OmniCRM gives you the customer intelligence, sales power and automation that only big companies could afford before. AI does the heavy lifting. WhatsApp is the front door.</p>
+        <p className="hero-sub">From a one person shop to a multi branch enterprise, Zoria Access CRM gives you the customer intelligence, sales power and automation that only big companies could afford before. AI does the heavy lifting. WhatsApp is the front door.</p>
         <div className="hero-cta">
           <button className="btn-primary big" onClick={onStart}>Start free</button>
           <a className="btn-ghost big" href="#pricing">See pricing</a>
@@ -3514,9 +3514,9 @@ function Landing({ onLogin, onStart, theme, onToggleTheme }) {
       </section>
 
       <footer className="landing-footer">
-        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span class="wm-omni">Omni</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
+        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
         <p className="muted">Made for Nigerian businesses · Lagos, Nigeria</p>
-        <p className="muted">© 2026 OmniCRM · <a href="/privacy.html" style={{ color: 'inherit' }}>Privacy & AI Disclosure</a></p>
+        <p className="muted">© 2026 Zoria Access CRM · <a href="/privacy.html" style={{ color: 'inherit' }}>Privacy & AI Disclosure</a></p>
       </footer>
 
       {zuriOpen ? (
@@ -3525,7 +3525,7 @@ function Landing({ onLogin, onStart, theme, onToggleTheme }) {
             <div className="zuri-ava">Z</div>
             <div>
               <b>Zuri</b>
-              <span className="muted">OmniCRM assistant · replies instantly</span>
+              <span className="muted">Zoria Access CRM assistant · replies instantly</span>
             </div>
             <button className="icon-btn" onClick={() => setZuriOpen(false)} aria-label="Close chat"><Icon name="x" size={16} /></button>
           </div>
@@ -3592,7 +3592,7 @@ function Login({ mode, onSwitch, onBack, onLogin, onRegister }) {
     <div className="center login">
       <div className="card login-card">
         <button className="btn-ghost back" onClick={onBack}>← Back</button>
-        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span class="wm-omni">Omni</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
+        <div className="logo"><BrandMark className="logo-mark-img" /><div><b><span className="wm-omni">Zoria Access</span><span class="wm-crm">CRM</span></b><span>beta</span></div></div>
         <h3>{mode === 'login' ? 'Welcome back' : 'Create your business'}</h3>
         <form onSubmit={submit}>
           {mode === 'register' && (
