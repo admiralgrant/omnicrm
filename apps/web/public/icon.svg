@@ -1,17 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#22543D"/>
-      <stop offset="1" stop-color="#0B1F15"/>
+      <stop offset="0" stop-color="#104030"/>
+      <stop offset="1" stop-color="#081C14"/>
     </linearGradient>
   </defs>
-  <!-- tile -->
   <rect x="0" y="0" width="1024" height="1024" rx="235" fill="url(#g)"/>
-  <!-- O ring -->
-  <circle cx="512" cy="512" r="258" fill="none" stroke="#FFFFFF" stroke-width="92"/>
-  <!-- satellite dot (upper right, 42 deg) -->
-  <circle cx="703.7" cy="339.4" r="124" fill="#E86425"/>
-  <circle cx="703.7" cy="317" r="68" fill="#CB5218"/>
-  <!-- hub -->
-  <circle cx="512" cy="512" r="31" fill="#FFFFFF"/>
+  <!-- Z monogram -->
+  <rect x="212" y="212" width="600" height="66" fill="#FFFFFF"/>
+  <rect x="212" y="746" width="600" height="66" fill="#FFFFFF"/>
+  <polygon points="812,278 746,278 278,746 212,746 278,680 746,212 812,212" fill="#FFFFFF"/>
+  <!-- gold portal dot -->
+  <circle cx="698" cy="314" r="48" fill="#D4AF37"/>
+  <circle cx="698" cy="300" r="26" fill="#A88420"/>
 </svg>
