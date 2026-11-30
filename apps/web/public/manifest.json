@@ -1,7 +1,7 @@
 {
-  "name": "OmniCRM",
-  "short_name": "OmniCRM",
-  "description": "All-in-one AI CRM for Nigerian businesses",
+  "name": "Zoria Access CRM",
+  "short_name": "Zoria",
+  "description": "All-in-one AI CRM for Nigerian businesses, by Zoria Access",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f4f7f4",
