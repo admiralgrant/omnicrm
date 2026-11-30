@@ -399,6 +399,9 @@ if (!iCols.includes('paid_ngn')) db.exec('ALTER TABLE invoices ADD COLUMN paid_n
 // migration: contact_ledger.needs_note — balance registered without origin note yet
 const lCols = db.prepare('PRAGMA table_info(contact_ledger)').all().map((c) => c.name);
 if (!lCols.includes('needs_note')) db.exec('ALTER TABLE contact_ledger ADD COLUMN needs_note INTEGER NOT NULL DEFAULT 0');
+// migration: contacts.next_followup_time — follow-ups carry a specific time (Zorai-style)
+const nfCols = db.prepare('PRAGMA table_info(contacts)').all().map((c) => c.name);
+if (!nfCols.includes('next_followup_time')) db.exec('ALTER TABLE contacts ADD COLUMN next_followup_time TEXT');
 // migration: anonymize previously seeded real-company demo data (NDPR-safe public demos)
 const ANON_MAP = {
   'Alpha Mead Group': ['Zoria Access Limited', '08010000001', 'procurement@zoriaaccess.demo'],
