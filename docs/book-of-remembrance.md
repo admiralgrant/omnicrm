@@ -1,4 +1,4 @@
-# 📖 Book of Remembrance — OmniCRM
+# 📖 Book of Remembrance — Zoria Access CRM
 
 The running record of everything we discuss, deliberate, and build.
 **Rule: nothing is ever deleted.** When an item is done, it is struck through (~~like this~~) with a note of what was actually shipped. If it was tweaked, the tweak is recorded — never silently removed.
@@ -101,3 +101,5 @@ Say **"book of remembrance"** and I pull this up.
 ---
 
 *Last updated: 19 Nov 2026. Nothing here is ever deleted — only struck through with a note when acted on.*
+
+- **Rebrand: OmniCRM → Zoria Access CRM (30 Nov, DELIVERED)** — User found an existing OmniCRM in the UK and chose the new name **Zoria Access CRM** (his business: Zoria Access Limited). Built: new brand mark (evergreen gradient #104030→#081C14 tile + bold white Z monogram with gold #D4AF37 portal dot = "access doorway") as PNG/SVG/JPG in /root/zoria-brand/ (zoria-mark.png 1024/512/256, zoria-logo.png 2400×400 lockup, SVGs); assets deployed to public/brand/zoria-mark.png + public/icon.svg + icon.png + manifest (name "Zoria Access CRM", short "Zoria"); every in-app "OmniCRM" string (31 in App.jsx/server.js + index.html + pay.html + demo.html + seed.js) → "Zoria Access CRM" ("Zoria Access's" for possessives); wordmark spans → "Zoria Access" + gold "CRM" (also fixed 5 `class="wm-omni"` → className); PDF footer → "Powered by Zoria Access CRM"; login emails migrated in DB: *@omnicrm.com → *@zoriaaccess.com (grant, superadmin, guest from .ng, 4 tier accounts, 7 Bescon staff; cdbojijieme/Grace/Vivian staff rows untouched), old emails now 401; Google accounts sheet rewritten A1:G16 (112 cells); accounts.md updated; seed.js grant email updated. Verified: all 8 logins work on new domain, browser shows Zoria Access CRM wordmark/hero/title, /brand/zoria-mark.png + /icon.svg 200. NOTE: Google Sheet *title* and repo name still say "omnicrm" — manual renames flagged to user (sheet title via Drive UI; repo rename via GitHub settings). Brand note: old OmniCRM green+orange palette replaced by evergreen+gold to distance from the UK OmniCRM brand.
