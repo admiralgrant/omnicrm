@@ -506,3 +506,10 @@ select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-
 .followup { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .followup.overdue { background: var(--danger-soft); border-left: 3px solid var(--danger); }
 .pwa-nudge { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 12px; background: linear-gradient(90deg, var(--accent-soft), var(--surface-2)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); margin-bottom: 12px; font-size: 13.5px; flex-wrap: wrap; }
+/* section onboarding guide card */
+.guide-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 12px; background: linear-gradient(90deg, var(--accent-soft), var(--surface-2)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); margin-bottom: 14px; flex-wrap: wrap; }
+.guide-ico { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.guide-body { flex: 1 1 240px; min-width: 0; }
+.guide-body b { font-size: 14.5px; }
+.guide-body p { margin: 3px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.guide-card .btn-ghost { flex: 0 0 auto; margin-left: auto; }
