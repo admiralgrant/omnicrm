@@ -62,6 +62,13 @@ export default function App() {
   const [inboxChannel, setInboxChannel] = useState('whatsapp');
   const [invPays, setInvPays] = useState(null); // {payments, paid_ngn, total, remaining, status}
   const [payForm, setPayForm] = useState(null); // {amount_ngn, note, proof: File}
+  const [zuriOpen, setZuriOpen] = useState(false);
+  const [zuriOrg, setZuriOrg] = useState([]); // [{who: 'me'|'zuri', text}]
+  const [logForm, setLogForm] = useState(null); // {type, note, followup_date, followup_time}
+  const [interactions, setInteractions] = useState([]); // contact activity log
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [pwaDone, setPwaDone] = useState(() => localStorage.getItem('omnicrm_pwa_done') === '1');
   const [invFilter, setInvFilter] = useState('all'); // all | draft | sent | partial | paid | overdue
   const [onboardDone, setOnboardDone] = useState(() => localStorage.getItem('omnicrm_onboard_done') === '1');
   const [staffOnboardDone, setStaffOnboardDone] = useState(() => localStorage.getItem('omnicrm_staff_onboard_done') === '1');
@@ -469,6 +476,16 @@ export default function App() {
     a.remove();
     URL.revokeObjectURL(url);
   };
+  const downloadCsv = async (path) => {
+    const res = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${localStorage.getItem(tokenKey)}` } });
+    if (!res.ok) { alert('Could not download. Try again.'); return; }
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = path.split('/').pop();
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
   const emailInvoice = () => {
     const link = `${location.origin}${payLink}`;
     const lines = invItems.map((it) => `• ${it.description} × ${it.qty}, ${fmtCur(it.amount, activeInv.currency)}`).join('\n');
@@ -531,7 +548,19 @@ export default function App() {
     try {
       const d = await api(`/contacts/${c.id}/ledger`);
       setCustLedger({ ...d, contact: c });
+      const ia = await api(`/contacts/${c.id}/interactions`);
+      setInteractions(ia.interactions || []);
     } catch (e) { alert(e.message); }
+  };
+  const sendZuri = async (text) => {
+    if (!text || !text.trim()) return;
+    setZuriOrg((z) => [...z, { who: 'me', text }]);
+    try {
+      const d = await api('/zuri/org/chat', { method: 'POST', body: JSON.stringify({ message: text }) });
+      setZuriOrg((z) => [...z, { who: 'zuri', text: d.reply }]);
+    } catch (e) {
+      setZuriOrg((z) => [...z, { who: 'zuri', text: 'I had trouble answering that. Try again or say "talk to a human".' }]);
+    }
   };
   const saveCustomer = async () => {
     const { id, ...fields } = custForm;
@@ -820,6 +849,12 @@ export default function App() {
         {view === 'dashboard' && dash && (
           <>
             <h1>{greeting()}{me?.name ? `, ${me.name.split(' ')[0]}` : ''}{me?.dept ? <span className="dept-tag">{me.dept}</span> : null}{me?.guest ? <span className="dept-tag guest-tag">read-only</span> : null}</h1>
+            {!pwaDone && (
+              <div className="pwa-nudge">
+                <span>📲 Add OmniCRM to your home screen for one-tap access. Your browser's share menu has an "Add to Home Screen" option.</span>
+                <button className="btn-primary sm" onClick={() => { localStorage.setItem('omnicrm_pwa_done', '1'); setPwaDone(true); }}>Got it</button>
+              </div>
+            )}
             {me?.dept && !staffOnboardDone && !me?.guest && (
               (() => {
                 const [title, text] = ROLE_EXPLAINERS[me.dept] || ['Your workspace', 'The sidebar shows only what your department can access. If you need access to something else, ask the owner to change your department.'];
@@ -920,7 +955,6 @@ export default function App() {
                 <div className="kpis">
                   <div className="kpi"><div className="label">Contacts</div><div className="value">{dash.contacts}</div></div>
                   <div className="kpi"><div className="label">Outstanding debts</div><div className="value">{fmt(dash.debtors)}</div><div className="sub">{dash.debtor_count} debtors</div></div>
-                  <div className="kpi"><div className="label">Pipeline</div><div className="value">{fmt(dash.pipeline_value_ngn)}</div></div>
                   <div className="kpi"><div className="label">Follow-ups due today</div><div className="value">{dash.followups_due_today}</div></div>
                 </div>
                 <div className="kpis">
@@ -931,50 +965,24 @@ export default function App() {
                 </div>
                 {followups.length > 0 && (
                   <div className="card">
-                    <h3><Icon name="sparkles" size={14} /> Zuri follow-ups ready</h3>
-                    {followups.map((f) => (
-                      <div key={f.contact_id} className="followup">
-                        <b>{f.company || f.name}</b>
-                        <p>{f.draft}</p>
-                      </div>
-                    ))}
+                    <h3><Icon name="sparkles" size={14} /> Follow-ups</h3>
+                    {followups.map((f) => {
+                      const overdue = f.followup_date && f.followup_date < new Date().toISOString().slice(0, 10);
+                      return (
+                        <div key={f.contact_id} className={`followup ${overdue ? 'overdue' : ''}`}>
+                          <b>{f.company || f.name}</b>
+                          <span className="muted" style={{ fontSize: 11 }}>{overdue ? '⏰ Overdue' : 'Due today'}{f.followup_date ? ` · ${f.followup_date}${f.followup_time ? ' ' + f.followup_time : ''}` : ''}</span>
+                          <p>{f.draft}</p>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
                 <div className="quick-actions">
                   <button className="btn-primary" onClick={() => setView('customers')}>Open Customer Book →</button>
+                  <button className="btn-primary" onClick={() => setView('pipeline')}>Open Sales Pipeline →</button>
                   <button className="btn-ghost" onClick={() => setView('inbox')}>Open WhatsApp Inbox →</button>
                 </div>
-                {pipeline && (
-                  <div className="card">
-                    <h3><Icon name="repeat" size={14} /> Sales Pipeline</h3>
-                    <div className="dept-pills">
-                      {pipeline.stages.map((s) => (
-                        <button key={s.stage} className={`pill ${pipeStage === s.stage ? 'active' : ''}`} onClick={() => setPipeStage(s.stage)}>
-                          {s.stage.replace('_', ' ')} · {s.count}
-                        </button>
-                      ))}
-                    </div>
-                    {pipeline.stages.find((s) => s.stage === pipeStage)?.contacts.map((c) => (
-                      <div key={c.id} className="inv-row">
-                        <div className="thread-ava">{(c.company || c.name || '?')[0]}</div>
-                        <div className="thread-info">
-                          <b>{c.company || c.name}</b>
-                          <span>{c.phone} · {c.tags}</span>
-                        </div>
-                        <div className="inv-right">
-                          {c.deal_value_ngn > 0 && <div className="amt">{fmt(c.deal_value_ngn)}</div>}
-                          <div className="quick-actions">
-                            {pipeStage !== 'lead' && <button className="btn-ghost sm" onClick={() => moveStage(c, -1)}>◂</button>}
-                            {pipeStage !== 'lost' && pipeStage !== 'won' && <button className="btn-primary sm" onClick={() => moveStage(c, 1)}>Advance ▸</button>}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                    {(pipeline.stages.find((s) => s.stage === pipeStage)?.count || 0) === 0 && (
-                      <p className="muted">No contacts in this stage.</p>
-                    )}
-                  </div>
-                )}
               </>
             )}
 
@@ -1709,6 +1717,13 @@ export default function App() {
             {view === 'settings' && (
               <div className="card">
                 <h3><Icon name="sliders" size={16} /> Settings</h3>
+                <h3 style={{ marginTop: 14 }}><Icon name="download" size={14} /> Data</h3>
+                <p className="muted" style={{ fontSize: 12.5 }}>Your data is yours. Download it anytime.</p>
+                <div className="quick-actions">
+                  <button className="btn-ghost sm" onClick={() => downloadCsv('/export/contacts.csv')}><Icon name="download" size={13} /> Contacts CSV</button>
+                  <button className="btn-ghost sm" onClick={() => downloadCsv('/export/invoices.csv')}><Icon name="download" size={13} /> Invoices CSV</button>
+                  <button className="btn-ghost sm" onClick={() => downloadCsv('/export/ledger.csv')}><Icon name="download" size={13} /> Ledger CSV</button>
+                </div>
                 <h3 style={{ marginTop: 14 }}><Icon name="settings" size={14} /> Integrations</h3>
                 <div className="inv-line">
                   <span>Paystack</span>
@@ -1844,6 +1859,49 @@ export default function App() {
               </div>
             )}
 
+        {view === 'pipeline' && (
+          <div className="card">
+            <div className="inv-head">
+              <h3><Icon name="kanban" size={14} /> Sales Pipeline</h3>
+              <span className="muted" style={{ fontSize: 12 }}>Open value {fmt(dash?.pipeline_value_ngn || 0)}</span>
+            </div>
+            {pipeline ? (
+              <>
+                <div className="dept-pills">
+                  {pipeline.stages.map((s) => (
+                    <button key={s.stage} className={`pill ${pipeStage === s.stage ? 'active' : ''}`} onClick={() => setPipeStage(s.stage)}>
+                      {s.stage.replace('_', ' ')} · {s.count}
+                    </button>
+                  ))}
+                </div>
+                {(pipeline.stages.find((s) => s.stage === pipeStage)?.contacts || []).map((c) => (
+                  <div key={c.id} className="inv-row">
+                    <div className="thread-ava">{(c.company || c.name || '?')[0]}</div>
+                    <div className="thread-info">
+                      <b>{c.company || c.name}</b>
+                      <span>{c.phone} · {c.tags}</span>
+                    </div>
+                    <div className="inv-right">
+                      {c.deal_value_ngn > 0 && <div className="amt">{fmt(c.deal_value_ngn)}</div>}
+                      <div className="quick-actions">
+                        {pipeStage !== 'lead' && <button className="btn-ghost sm" onClick={() => moveStage(c, -1)}>◂</button>}
+                        {pipeStage !== 'lost' && pipeStage !== 'won' && <button className="btn-primary sm" onClick={() => moveStage(c, 1)}>Advance ▸</button>}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {(pipeline.stages.find((s) => s.stage === pipeStage)?.count || 0) === 0 && (
+                  <div className="empty-coach">
+                    <div className="empty-coach-icon">🛤️</div>
+                    <b>No contacts in this stage</b>
+                    <p className="muted">Set a contact's pipeline stage from the customer form and move them along here as deals progress: lead → engaged → proposal → negotiation → won.</p>
+                  </div>
+                )}
+              </>
+            ) : <p className="muted">Loading pipeline…</p>}
+          </div>
+        )}
+
         {view === 'customers' && (custView === 'form' && custForm ? (
           <div className="card">
             <h3>{custForm.id ? 'Edit customer' : 'Add customer'}</h3>
@@ -1952,10 +2010,63 @@ export default function App() {
                     </div>
                   </div>
                 ))}
+                <div className="pay-block" style={{ marginTop: 14 }}>
+                  <div className="inv-head">
+                    <h3><Icon name="phone" size={14} /> Activity log</h3>
+                    {!isGuest && (logForm ? null : <button className="btn-ghost sm" onClick={() => setLogForm({ type: 'call', note: '', followup_date: '', followup_time: '' })}><Icon name="plus" size={13} /> Log interaction</button>)}
+                  </div>
+                  {logForm && (
+                    <div className="quick-form" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
+                      <select value={logForm.type} onChange={(e) => setLogForm({ ...logForm, type: e.target.value })}>
+                        <option value="call">Call</option>
+                        <option value="whatsapp">WhatsApp</option>
+                        <option value="email">Email</option>
+                        <option value="meeting">Meeting</option>
+                      </select>
+                      <input placeholder="What was discussed…" value={logForm.note} onChange={(e) => setLogForm({ ...logForm, note: e.target.value })} />
+                      <input type="date" value={logForm.followup_date} onChange={(e) => setLogForm({ ...logForm, followup_date: e.target.value })} />
+                      <input type="time" value={logForm.followup_time} onChange={(e) => setLogForm({ ...logForm, followup_time: e.target.value })} />
+                      <button className="btn-primary sm" onClick={async () => {
+                        if (!logForm.note.trim()) { alert('Add a short note about the interaction.'); return; }
+                        await api(`/contacts/${custLedger.contact.id}/interactions`, { method: 'POST', body: JSON.stringify({ type: logForm.type, note: logForm.note, followup_date: logForm.followup_date || null, followup_time: logForm.followup_time || null }) });
+                        setLogForm(null);
+                        openLedger(custLedger.contact);
+                        refreshContacts();
+                      }}><Icon name="check" size={13} /> Save</button>
+                      <button className="btn-ghost sm" onClick={() => setLogForm(null)}>Cancel</button>
+                    </div>
+                  )}
+                  {interactions.length === 0 && <p className="muted">No interactions logged yet. Log calls, WhatsApp chats, emails and meetings here.</p>}
+                  {interactions.map((a) => (
+                    <div key={a.id} className="ledger-row">
+                      <div className="thread-info">
+                        <b>{a.channel === 'call' ? '📞 Call' : a.channel === 'whatsapp' ? '💬 WhatsApp' : a.channel === 'email' ? '✉️ Email' : a.channel === 'meeting' ? '🤝 Meeting' : '📝 Note'}</b>
+                        <span>{String(a.created_at || '').slice(0, 16)} · {a.body.replace(/^\[[a-z]+\]\s?/, '')}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </>
             ) : (
             <>
-            <div className="inv-head"><h3>Customer Book ({contacts.length})</h3>{!isGuest && <button className="btn-primary sm" onClick={openNewCustomer}>+ Add customer</button>}</div>
+            <div className="inv-head"><h3>Customer Book ({contacts.length})</h3><div className="quick-actions">{!isGuest && <><button className="btn-ghost sm" onClick={() => setImportOpen(!importOpen)}><Icon name="upload" size={13} /> Import</button><button className="btn-primary sm" onClick={openNewCustomer}>+ Add customer</button></>}</div></div>
+            {importOpen && !isGuest && (
+              <div className="card" style={{ background: 'var(--surface-2)', marginBottom: 10 }}>
+                <h3 style={{ marginTop: 0 }}><Icon name="upload" size={14} /> Import contacts (CSV)</h3>
+                <p className="muted" style={{ fontSize: 12.5 }}>Paste rows as name,company,phone,email,tags,debt_ngn,debt_note — one per line. Header row optional. Balances imported without a note are flagged in the ledger until explained.</p>
+                <textarea rows={5} placeholder={'Chidi Okafor,Prime Care Ltd,08031234567,chidi@primecare.ng,lead,120000,carried over from old book\nAda Obi,Eko Maintenance,,ada@eko.ng,fm,0,'} value={importText} onChange={(e) => setImportText(e.target.value)} />
+                <div className="quick-actions">
+                  <button className="btn-primary sm" onClick={async () => {
+                    if (!importText.trim()) { alert('Paste CSV rows first.'); return; }
+                    const r = await api('/contacts/import', { method: 'POST', body: JSON.stringify({ csv_text: importText }) });
+                    alert(`Imported ${r.imported} contact(s)${r.skipped ? `, skipped ${r.skipped}` : ''}${r.cap_hit ? `, ${r.cap_hit} blocked by your plan cap` : ''}.`);
+                    setImportText(''); setImportOpen(false);
+                    refreshContacts();
+                  }}><Icon name="check" size={13} /> Import now</button>
+                  <button className="btn-ghost sm" onClick={() => setImportOpen(false)}>Cancel</button>
+                </div>
+              </div>
+            )}
             {contacts.length === 0 && (
               <div className="empty-coach">
                 <div className="empty-coach-icon">👥</div>
@@ -3042,6 +3153,25 @@ export default function App() {
               <li><Icon name="sparkles" size={14} /> Weekly AI recommendations that shift budget to what sells</li>
             </ul>
             <button className="btn-primary" onClick={() => alert('Ads Studio is coming in the next build phase. You are first in line, Grant!')}>Join the waitlist</button>
+          </div>
+        )}
+
+        {!me?.guest && (
+          <div className="zuri-org">
+            {zuriOpen && (
+              <div className="zuri-panel">
+                <div className="zuri-head"><b><Icon name="sparkles" size={14} /> Zuri, your AI assistant</b><button className="btn-ghost sm" onClick={() => setZuriOpen(false)}>✕</button></div>
+                <div className="zuri-body">
+                  {zuriOrg.length === 0 && <p className="muted">Ask me: who owes you, unpaid invoices, low stock, follow-ups, or how to do anything in the CRM.</p>}
+                  {zuriOrg.map((m2, i) => <div key={i} className={`zuri-bubble ${m2.who}`}>{m2.text}</div>)}
+                </div>
+                <form className="zuri-send" onSubmit={(e) => { e.preventDefault(); const t = e.target.msg.value; e.target.msg.value = ''; sendZuri(t); }}>
+                  <input name="msg" placeholder="Ask Zuri…" autoComplete="off" />
+                  <button type="submit" className="btn-primary sm">Send</button>
+                </form>
+              </div>
+            )}
+            <button className="zuri-fab" onClick={() => setZuriOpen(!zuriOpen)}><Icon name="sparkles" size={18} /> Zuri</button>
           </div>
         )}
       </main>
