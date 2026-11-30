@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Pay Invoice — OmniCRM</title>
+  <title>Pay Invoice — Zoria Access CRM</title>
   <style>
     :root { --accent: #0b8f5c; --line: #e3e9e5; --ink: #17251e; --soft: #5d6d66; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -54,7 +54,7 @@
           action = `<button class="btn" onclick="initPay()">Pay ${fmtCur(invoice.total, cur)} with Paystack</button>`;
         }
         el.innerHTML = `
-          <div class="logo"><div class="mark">O</div><div><b>OmniCRM</b><span>beta</span></div></div>
+          <div class="logo"><div class="mark">O</div><div><b>Zoria Access CRM</b><span>beta</span></div></div>
           <h1>${invoice.number}</h1>
           <div class="sub">${invoice.company} · issued ${invoice.issue_date} · due ${invoice.due_date}</div>
           <span class="status ${invoice.status}">${invoice.status}</span>
