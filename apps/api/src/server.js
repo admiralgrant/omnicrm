@@ -5,7 +5,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -92,22 +92,57 @@ app.post('/auth/register', async (req, reply) => {
   const exists = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
   if (exists) return reply.code(409).send({ error: 'Email already registered' });
   const hash = bcrypt.hashSync(password, 10);
-  const info = db.prepare('INSERT INTO users (email, name, password_hash, business_name, address, phone, account_number, bank_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(email, name, hash, business_name || 'My Business', address || null, phone || null, account_number || null, bank_name || null);
+  const verifyToken = randomBytes(24).toString('hex');
+  const info = db.prepare('INSERT INTO users (email, name, password_hash, business_name, address, phone, account_number, bank_name, verify_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(email, name, hash, business_name || 'My Business', address || null, phone || null, account_number || null, bank_name || null, verifyToken);
   if (logo_data_url) {
     const file = saveLogo(logo_data_url, info.lastInsertRowid);
     if (file) db.prepare('UPDATE users SET logo = ? WHERE id = ?').run(file, info.lastInsertRowid);
   }
   db.prepare("INSERT INTO sheet_sync_queue (kind, email, name, org, password) VALUES ('user_signup', ?, ?, ?, ?)")
     .run(email, name, business_name || 'My Business', password);
-  // inbound admin (owner) gets an instant notification + the accounts sheet syncs right away
+  // signup emails ledger (separate live sheet) + inbound desk feed
+  db.prepare("INSERT INTO email_sync_queue (email, org, event) VALUES (?, ?, 'signup')")
+    .run(email, business_name || 'My Business');
+  // inbound admin (owner) gets an instant notification + the sheets sync right away
   try {
     db.prepare('INSERT INTO notifications (user_id, staff_id, kind, message) VALUES (?, NULL, ?, ?)')
       .run(INBOUND_ADMIN_ID, 'new_signup', `New organization registered: ${business_name || 'My Business'} (${email})`);
   } catch { /* notification is best-effort */ }
   triggerSheetSync();
-  const token = jwt.sign({ id: info.lastInsertRowid, email }, JWT_SECRET, { expiresIn: '7d' });
-  return { token, user: { id: info.lastInsertRowid, email, name, business_name: business_name || 'My Business' } };
+  // email verification is mandatory: send the link (or hand it back until SMTP is live)
+  const base = process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.hostname}`;
+  const link = `${base}/api/auth/verify-email?token=${verifyToken}`;
+  const sent = await sendEmail(email, 'Verify your email · Zoria Access CRM',
+    `Hi ${name},\n\nWelcome to Zoria Access CRM. Please verify your email address to activate your account:\n\n${link}\n\nIf you did not create this account, you can ignore this message.\n\nZoria Access CRM`);
+  return { user: { id: info.lastInsertRowid, email, name, business_name: business_name || 'My Business' }, verification_url: sent.sent ? null : link, email_sent: !!sent.sent, message: 'Account created. Verify your email to log in.' };
+});
+
+app.post('/auth/resend-verification', async (req, reply) => {
+  const { email } = req.body || {};
+  if (!email) return reply.code(400).send({ error: 'email is required' });
+  const user = db.prepare('SELECT id, email, name, email_verified, verify_token FROM users WHERE email = ?').get(email);
+  if (!user) return reply.code(404).send({ error: 'No account found with that email' });
+  if (user.email_verified) return reply.code(400).send({ error: 'Email is already verified. Just log in.' });
+  const verifyToken = randomBytes(24).toString('hex');
+  db.prepare('UPDATE users SET verify_token = ? WHERE id = ?').run(verifyToken, user.id);
+  db.prepare("INSERT INTO email_sync_queue (email, org, event) VALUES (?, (SELECT business_name FROM users WHERE id = ?), 'resend')").run(email, user.id);
+  triggerSheetSync();
+  const base = process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.hostname}`;
+  const link = `${base}/api/auth/verify-email?token=${verifyToken}`;
+  const sent = await sendEmail(email, 'Verify your email · Zoria Access CRM',
+    `Hi ${user.name},\n\nHere is a fresh verification link for your Zoria Access CRM account:\n\n${link}\n\nZoria Access CRM`);
+  return { verification_url: sent.sent ? null : link, email_sent: !!sent.sent };
+});
+
+app.get('/auth/verify-email', async (req, reply) => {
+  const { token } = req.query || {};
+  const user = token ? db.prepare('SELECT id, email, email_verified, verify_token FROM users WHERE verify_token = ?').get(token) : null;
+  if (!user) return reply.type('text/html').send('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email verification · Zoria Access CRM</title></head><body style="font-family:Segoe UI,Arial,sans-serif;background:#f4f7f4;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0"><div style="background:#fff;border-radius:16px;padding:40px;max-width:420px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.08)"><h2 style="color:#0b8f5c;margin-top:0">Link invalid or expired</h2><p style="color:#444">Ask for a fresh link from the login screen (Resend verification), or contact support.</p></div></body></html>');
+  db.prepare('UPDATE users SET email_verified = 1, verify_token = NULL WHERE id = ?').run(user.id);
+  db.prepare("INSERT INTO email_sync_queue (email, org, event) VALUES (?, (SELECT business_name FROM users WHERE id = ?), 'verified')").run(user.email, user.id);
+  triggerSheetSync();
+  return reply.type('text/html').send('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email verified · Zoria Access CRM</title></head><body style="font-family:Segoe UI,Arial,sans-serif;background:#f4f7f4;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0"><div style="background:#fff;border-radius:16px;padding:40px;max-width:420px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.08)"><div style="width:56px;height:56px;border-radius:50%;background:#0b8f5c;color:#fff;font-size:30px;line-height:56px;margin:0 auto 14px">✓</div><h2 style="color:#0a261c;margin-top:0">Email verified</h2><p style="color:#444">Welcome to Zoria Access CRM. Your account is active, you can log in now.</p><a href="/" style="display:inline-block;margin-top:8px;background:#0b8f5c;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600">Open Zoria Access CRM</a></div></body></html>');
 });
 
 app.post('/auth/login', async (req, reply) => {
@@ -123,6 +158,9 @@ app.post('/auth/login', async (req, reply) => {
     return { token, user: { id: staff.user_id, email: staff.email, name: staff.name, dept: staff.department, staff: true, business_name: null } };
   }
   const token = jwt.sign({ id: user.id, email: user.email, name: user.name, guest: !!user.is_guest, platform: !!user.is_platform, platform_only: !!user.platform_only }, JWT_SECRET, { expiresIn: '7d' });
+  if (!user.email_verified && !user.platform_only) {
+    return reply.code(403).send({ error: 'Please verify your email before logging in. Check your inbox for the verification link, or use Resend verification.', needs_verification: true });
+  }
   return { token, user: { id: user.id, email: user.email, name: user.name, business_name: user.business_name, guest: !!user.is_guest, platform: !!user.is_platform, platform_only: !!user.platform_only } };
 });
 
@@ -1504,10 +1542,20 @@ app.get('/org/logo', async (req, reply) => {
 // ---- inbound desk: the owner's view of new registrations (inbound admin only) ----
 app.get('/inbound/signups', { preHandler: requireAuth }, async (req, reply) => {
   if (req.user.id !== INBOUND_ADMIN_ID) return reply.code(403).send({ error: 'Inbound desk is only visible to the inbound admin.' });
-  const signups = db.prepare("SELECT id, email, name, business_name, created_at FROM users WHERE COALESCE(platform_only,0) = 0 AND COALESCE(is_guest,0) = 0 ORDER BY id DESC LIMIT 20").all();
+  const signups = db.prepare("SELECT id, email, name, business_name, created_at, email_verified FROM users WHERE COALESCE(platform_only,0) = 0 AND COALESCE(is_guest,0) = 0 ORDER BY id DESC LIMIT 20").all();
   const pendingSync = db.prepare('SELECT COUNT(*) AS n FROM sheet_sync_queue WHERE synced = 0').get().n;
   const syncedCount = db.prepare('SELECT COUNT(*) AS n FROM sheet_sync_queue WHERE synced = 1').get().n;
   return { signups, pending_sync: pendingSync, synced_count: syncedCount };
+});
+
+// super admin sees every signup email and its verification status (platform console)
+app.get('/platform/signup-emails', { preHandler: requireAuth }, async (req, reply) => {
+  if (!req.user.platform_only) return reply.code(403).send({ error: 'Platform console only.' });
+  const rows = db.prepare(`SELECT q.id, q.email, q.org, q.event, q.created_at, q.synced, u.email_verified
+    FROM email_sync_queue q LEFT JOIN users u ON u.email = q.email ORDER BY q.id DESC LIMIT 100`).all();
+  const verifiedCount = db.prepare('SELECT COUNT(*) AS n FROM users WHERE COALESCE(platform_only,0)=0 AND COALESCE(is_guest,0)=0 AND email_verified = 1').get().n;
+  const pendingCount = db.prepare('SELECT COUNT(*) AS n FROM users WHERE COALESCE(platform_only,0)=0 AND COALESCE(is_guest,0)=0 AND email_verified = 0').get().n;
+  return { rows, verified_count: verifiedCount, pending_count: pendingCount };
 });
 
 // ---- Zuri: the in-app AI agent for registered orgs (rule-first, LLM conversational layer) ----
@@ -2999,6 +3047,22 @@ app.post('/internal/sync-queue/ack', async (req, reply) => {
   const { ids } = req.body || {};
   if (!Array.isArray(ids) || !ids.length) return reply.code(400).send({ error: 'ids array required' });
   const stmt = db.prepare('UPDATE sheet_sync_queue SET synced = 1 WHERE id = ?');
+  for (const id of ids) stmt.run(id);
+  return { ok: true, synced: ids.length };
+});
+
+// internal: signup-emails ledger sync (separate live sheet) — same host-local script drains it
+app.get('/internal/email-queue', async (req, reply) => {
+  if (req.headers['x-sync-secret'] !== SYNC_SECRET) return reply.code(403).send({ error: 'Forbidden' });
+  const rows = db.prepare(`SELECT q.id, q.email, q.org, q.event, q.created_at, COALESCE(u.email_verified, 0) AS email_verified
+    FROM email_sync_queue q LEFT JOIN users u ON u.email = q.email WHERE q.synced = 0 ORDER BY q.id ASC LIMIT 50`).all();
+  return { rows };
+});
+app.post('/internal/email-queue/ack', async (req, reply) => {
+  if (req.headers['x-sync-secret'] !== SYNC_SECRET) return reply.code(403).send({ error: 'Forbidden' });
+  const { ids } = req.body || {};
+  if (!Array.isArray(ids) || !ids.length) return reply.code(400).send({ error: 'ids array required' });
+  const stmt = db.prepare('UPDATE email_sync_queue SET synced = 1 WHERE id = ?');
   for (const id of ids) stmt.run(id);
   return { ok: true, synced: ids.length };
 });
