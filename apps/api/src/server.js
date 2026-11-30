@@ -1040,7 +1040,7 @@ async function sendEmail(to, subject, text) {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Zoria Access CRM <onboarding@zoriaaccess.ng>', to: [to], subject, text }),
+        body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Zoria Access CRM <onboarding@resend.dev>', to: [to], subject, text }),
         signal: AbortSignal.timeout(8000),
       });
       return res.ok ? { sent: true, via: 'resend' } : { sent: false, reason: `resend ${res.status}` };
