@@ -1,4 +1,4 @@
-// OmniCRM API, auth, contacts, deals, dashboard, AI follow-up engine (v0.1)
+// Zoria Access CRM API, auth, contacts, deals, dashboard, AI follow-up engine (v0.1)
 import { loadEnvFile } from 'node:process';
 try { loadEnvFile('.env'); } catch { /* no .env file, defaults apply */ }
 import Fastify from 'fastify';
@@ -507,7 +507,7 @@ function zuriReply(message) {
   const m = String(message || '').toLowerCase();
   const has = (...words) => words.some((w) => m.includes(w));
   if (has('price', 'pricing', 'cost', 'how much', 'fee', 'naira', '₦', '13,999', '13999', 'plan', 'plans', 'subscription', 'pay monthly', 'monthly')) {
-    return "OmniCRM pricing: Basic starts at ₦5,999 for your first month, then ₦13,999 a month. Start is ₦24,999, Grow ₦39,999, Scale ₦59,999 monthly. Paying yearly saves you 9%. Every plan begins with a free trial. Shall I arrange a demo for your business?";
+    return "Zoria Access CRM pricing: Basic starts at ₦5,999 for your first month, then ₦13,999 a month. Start is ₦24,999, Grow ₦39,999, Scale ₦59,999 monthly. Paying yearly saves you 9%. Every plan begins with a free trial. Shall I arrange a demo for your business?";
   }
   if (has('demo', 'book', 'trial', 'try it', 'schedule', 'see it', 'walk me', 'show me')) {
     return "A demo takes about 20 minutes and we'll walk through YOUR business workflow. Leave your name and phone number here and the team will call you, or tap Start free on this page to explore a read-only demo right now.";
@@ -519,7 +519,7 @@ function zuriReply(message) {
     return "You can start small. Basic is ₦13,999 a month for products, inventory, invoicing and expenses, and every higher plan adds more. If the ready plans do not fit exactly, say Talk to a human and we will tailor one for you.";
   }
   if (has('whatsapp', 'instagram', 'tiktok', 'messenger', 'email', 'social', 'channel', 'inbox', 'chat with customer', 'customer chat')) {
-    return "OmniCRM brings WhatsApp, Instagram DMs, Facebook Messenger, TikTok DMs and email into ONE inbox. Each customer gets one thread, your team claims enquiries in real time, and unread counts sit on every channel tab.";
+    return "Zoria Access CRM brings WhatsApp, Instagram DMs, Facebook Messenger, TikTok DMs and email into ONE inbox. Each customer gets one thread, your team claims enquiries in real time, and unread counts sit on every channel tab.";
   }
   if (has('inventory', 'stock', 'warehouse', 'goods')) {
     return "Inventory runs itself: record stock in, watch movements, and the system deducts automatically when an order is delivered or an invoice is paid. Daily digests tell your team what arrived and what left.";
@@ -531,19 +531,19 @@ function zuriReply(message) {
     return "That's me, Zuri. On the website I answer your questions instantly, and inside the app I draft follow-ups, WhatsApp replies and daily reports so your team moves faster. What would you like to know?";
   }
   if (has('feature', 'what can', 'what does', 'module', 'hr', 'payroll', 'ads', 'report', 'reports')) {
-    return "OmniCRM covers: sales CRM, multi-channel inbox, invoicing, orders, inventory, expenses, wallet, HR & payroll, Ads Studio, and reports, with departments so staff only see their own work. Which area should I open up?";
+    return "Zoria Access CRM covers: sales CRM, multi-channel inbox, invoicing, orders, inventory, expenses, wallet, HR & payroll, Ads Studio, and reports, with departments so staff only see their own work. Which area should I open up?";
   }
   if (has('understand', 'confused', 'not answering', 'wrong', 'listen', 'what do you mean')) {
     return "I am sorry, let me get this right. Ask me about pricing, a specific feature, or a demo. Or say Talk to a human and a real person will take over this chat immediately.";
   }
   if (has('human', 'agent', 'real person', 'speak to', 'talk to', 'someone', 'call me', 'contact', 'phone', 'number', 'reach')) {
-    return "Of course, I'll hand you to a real person. Drop your name and phone number here and it goes straight to the OmniCRM team's inbox in the CRM; they'll reply to you right here in this chat, usually within one business day.";
+    return "Of course, I'll hand you to a real person. Drop your name and phone number here and it goes straight to the Zoria Access CRM team's inbox in the CRM; they'll reply to you right here in this chat, usually within one business day.";
   }
   if (has('sign up', 'signup', 'register', 'start', 'get started', 'account', 'create')) {
     return "Tap Start free on this page to create your business account in under a minute. No card needed. You can also just ask me anything else first.";
   }
   if (has('hello', 'hi', 'hey', 'good morning', 'good afternoon', 'good evening', 'how are you')) {
-    return "Hello! I'm Zuri, OmniCRM's assistant, I answer instantly, 24/7. Ask me about pricing, features, the inbox, inventory, or say Talk to a human.";
+    return "Hello! I'm Zuri, Zoria Access's assistant, I answer instantly, 24/7. Ask me about pricing, features, the inbox, inventory, or say Talk to a human.";
   }
   return "Let me make sure I help with the right thing. I can cover: pricing (from ₦13,999/month), the multi-channel inbox, invoicing, inventory, HR, or booking a demo. Ask one of those, or say Talk to a human and a real person will pick this up.";
 }
@@ -564,8 +564,8 @@ async function zuriBrain(message, history) {
       ? `Conversation so far (keep continuity, never greet like a new visitor, and apologize if you made a mistake earlier):\n${history}`
       : 'This is the first message of the conversation.';
     const llm = await askLLM(
-      `You are Zuri, the friendly AI assistant for OmniCRM, a Nigerian business CRM. Keep answers under 90 words, warm, clear and honest. Never invent features. Never use emojis. Whenever you ask the visitor to provide something or take an action, ALWAYS include a short concrete example of the expected format, for example "Chidi 0803 123 4567". Pricing: Basic N13,999/month (first month N5,999) for products, inventory, invoices, expenses; Start N24,999 adds the full customer CRM and WhatsApp inbox; Grow N39,999 adds Instagram, Messenger, TikTok and Email inbox plus wallet; Scale N59,999 adds HR, payroll and everything unlimited. Paying yearly saves 9 percent. You cannot book real appointments, collect a name and phone number for handoff. If a visitor is unhappy or confused, apologize briefly and suggest talking to a human.\n\n${context}\n\nVisitor: ${message}`,
-      'You are Zuri, OmniCRM\'s assistant. Reply to the visitor message.',
+      `You are Zuri, the friendly AI assistant for Zoria Access CRM, a Nigerian business CRM. Keep answers under 90 words, warm, clear and honest. Never invent features. Never use emojis. Whenever you ask the visitor to provide something or take an action, ALWAYS include a short concrete example of the expected format, for example "Chidi 0803 123 4567". Pricing: Basic N13,999/month (first month N5,999) for products, inventory, invoices, expenses; Start N24,999 adds the full customer CRM and WhatsApp inbox; Grow N39,999 adds Instagram, Messenger, TikTok and Email inbox plus wallet; Scale N59,999 adds HR, payroll and everything unlimited. Paying yearly saves 9 percent. You cannot book real appointments, collect a name and phone number for handoff. If a visitor is unhappy or confused, apologize briefly and suggest talking to a human.\n\n${context}\n\nVisitor: ${message}`,
+      'You are Zuri, Zoria Access CRM\'s assistant. Reply to the visitor message.',
     );
     if (llm) return llm.trim();
   }
@@ -605,7 +605,7 @@ app.post('/zuri/chat', async (req, reply) => {
       db.prepare("INSERT INTO notifications (user_id, staff_id, kind, message) VALUES (1, NULL, 'zuri_handoff', ?)")
         .run(`Human handoff requested: ${name} (${phone})`);
       zuriLog(sid, 'zuri', 'handoff captured');
-      return { reply: `Thank you ${name.split(' ')[0]}! Your details are with the OmniCRM team now, a real person will reply to you right here in this chat. You can keep asking me questions in the meantime.`, session_id: sid };
+      return { reply: `Thank you ${name.split(' ')[0]}! Your details are with the Zoria Access CRM team now, a real person will reply to you right here in this chat. You can keep asking me questions in the meantime.`, session_id: sid };
     }
     return { reply: "Of course, I'll connect you. Drop your name and phone number here (for example: Chidi 0803 123 4567) and it goes straight to the team's inbox.", session_id: sid };
   }
@@ -1030,7 +1030,7 @@ app.post('/invoices/:id/send', { preHandler: requireAuth }, async (req, reply) =
   const biz = db.prepare('SELECT business_name FROM users WHERE id = ?').get(req.user.id);
   const payLink = `${req.protocol}://${req.headers.host}/pay.html?token=${inv.pay_token}`;
   const email = contact?.email ? await sendEmail(contact.email,
-    `Invoice ${inv.number} from ${biz?.business_name || 'OmniCRM'}`,
+    `Invoice ${inv.number} from ${biz?.business_name || 'Zoria Access CRM'}`,
     `Dear ${contact.name || 'Customer'},\n\nPlease find your invoice ${inv.number} (${inv.currency} ${Number(inv.total).toLocaleString()}) from ${biz?.business_name || 'us'}.\n\nPay online: ${payLink}\n\nThank you for your business.`) : { sent: false, reason: 'no-contact-email' };
   return { invoice: db.prepare('SELECT * FROM invoices WHERE id = ?').get(inv.id), pay_link: `/pay.html?token=${inv.pay_token}`, email };
 });
@@ -1160,7 +1160,7 @@ app.get('/invoices/:id/pdf', { preHandler: requireAuth }, async (req, reply) => 
   const cur = inv.currency;
   const sym = CUR_SYMBOL[cur] || '₦';
   const money = (n) => `${sym}${Number(n).toLocaleString()}`;
-  const biz = inv.business_name || inv.biz_name || 'OmniCRM Business';
+  const biz = inv.business_name || inv.biz_name || 'Zoria Access CRM Business';
   const grand = inv.total + (inv.fee || 0);
 
   const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: `Invoice ${inv.number}` } });
@@ -1265,7 +1265,7 @@ app.get('/invoices/:id/pdf', { preHandler: requireAuth }, async (req, reply) => 
 
   doc.fillColor(BRAND_ACCENT).rect(0, 800, 595.28, 3).fill(BRAND_ACCENT);
   doc.fontSize(8).fillColor('#888').font('Body')
-    .text('Powered by OmniCRM', 40, 808, { width: 515, align: 'center' });
+    .text('Powered by Zoria Access CRM', 40, 808, { width: 515, align: 'center' });
 
   doc.end();
   return reply.send(await done);
@@ -1569,7 +1569,7 @@ app.post('/zuri/org/chat', { preHandler: requireAuth }, async (req, reply) => {
     db.prepare('INSERT INTO notifications (user_id, staff_id, kind, message) VALUES (?, NULL, ?, ?)')
       .run(INBOUND_ADMIN_ID, 'zuri_escalation', `${req.user.email} (${req.user.business_name || 'org'}) asked Zuri for a human: "${String(message).slice(0, 200)}"`);
     aiAuditLog(uid, 'zuri_escalation', null, message, 'rules');
-    return { reply: "I've flagged this to the OmniCRM team. They'll reach you here in the app shortly. In the meantime I can still answer questions about your data, invoices, or how features work.", escalated: true };
+    return { reply: "I've flagged this to the Zoria Access CRM team. They'll reach you here in the app shortly. In the meantime I can still answer questions about your data, invoices, or how features work.", escalated: true };
   }
   const ctx = {
     tier: (tierOf(uid) || {}).tier || 'scale',
@@ -1593,7 +1593,7 @@ app.post('/zuri/org/chat', { preHandler: requireAuth }, async (req, reply) => {
   let llmReply = null;
   if (process.env.LLM_API_KEY) {
     llmReply = await askLLM(
-      `You are Zuri inside OmniCRM, helping a registered user of the "${ctx.tier}" plan. Their sections: ${ctx.sections.join(', ')}. Keep answers under 70 words, honest, no invented features. You can read their org: ${ctx.contacts} contacts, ${ctx.staff} staff, ${ctx.debtors.length} debtors, ${ctx.unpaid.length} unpaid invoices, ${ctx.low.length} low-stock products, wallet ₦${Number(ctx.wallet).toLocaleString()}. If they ask for a human or something you cannot do, tell them you are flagging the team.`,
+      `You are Zuri inside Zoria Access CRM, helping a registered user of the "${ctx.tier}" plan. Their sections: ${ctx.sections.join(', ')}. Keep answers under 70 words, honest, no invented features. You can read their org: ${ctx.contacts} contacts, ${ctx.staff} staff, ${ctx.debtors.length} debtors, ${ctx.unpaid.length} unpaid invoices, ${ctx.low.length} low-stock products, wallet ₦${Number(ctx.wallet).toLocaleString()}. If they ask for a human or something you cannot do, tell them you are flagging the team.`,
       `User: ${message}`,
     );
   }
@@ -1731,7 +1731,7 @@ app.post('/staff', { preHandler: [requireAuth, gate('hr')] }, async (req, reply)
   if (email && password) {
     const org = db.prepare('SELECT business_name FROM users WHERE id = ?').get(req.user.id);
     db.prepare("INSERT INTO sheet_sync_queue (kind, email, name, org, dept, role, password) VALUES ('staff_login', ?, ?, ?, ?, ?, ?)")
-      .run(email, name, org?.business_name || 'OmniCRM', department || 'sales', role || 'Staff', password);
+      .run(email, name, org?.business_name || 'Zoria Access CRM', department || 'sales', role || 'Staff', password);
     triggerSheetSync();
   }
   return { staff: db.prepare('SELECT * FROM staff WHERE id = ?').get(info.lastInsertRowid) };
@@ -1975,7 +1975,7 @@ app.get('/payslips/:id/pdf', { preHandler: requireAuth }, async (req, reply) => 
       .text(`${minus ? '−' : ''}₦${Number(val).toLocaleString()}`, 400, y, { width: 130, align: 'right' });
     y += 22;
   }
-  doc.moveDown(2).fontSize(8).fillColor('#888').text('Simplified PAYE, generated by OmniCRM. This is a demo payslip.', { align: 'center' });
+  doc.moveDown(2).fontSize(8).fillColor('#888').text('Simplified PAYE, generated by Zoria Access CRM. This is a demo payslip.', { align: 'center' });
   doc.end();
   return reply.send(await done);
 });
@@ -3128,5 +3128,5 @@ try {
 
 const PORT = process.env.PORT || 4200;
 app.listen({ port: PORT, host: '0.0.0.0' }).then(() => {
-  console.log(`OmniCRM API running on http://localhost:${PORT}`);
+  console.log(`Zoria Access CRM API running on http://localhost:${PORT}`);
 });
