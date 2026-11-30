@@ -3,7 +3,7 @@
 import bcrypt from 'bcryptjs';
 import db from './db.js';
 
-const email = 'grant@omnicrm.com';
+const email = 'grant@zoriaaccess.com';
 const password = 'omnicrm-demo';
 
 let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
@@ -16,7 +16,7 @@ const uid = user.id;
 
 // platform (super admin) account + three tenant org admins
 const platformAccounts = [
-  ['Super Admin', 'superadmin@omnicrm.com', 'omnicrm-superadmin', 'OmniCRM Platform', 1, 1],
+  ['Super Admin', 'superadmin@omnicrm.com', 'omnicrm-superadmin', 'Zoria Access CRM Platform', 1, 1],
   ['Zoria Admin', 'zoria@omnicrm.com', 'zoria-demo', 'Zoria Access Limited', 0, 0],
   ['Bescon Global Admin', 'besconglobal@omnicrm.com', 'bescon-demo', 'Bescon Global Development Limited', 0, 0],
   ['Jacoco Admin', 'jacoco@omnicrm.com', 'jacoco-demo', 'Jacoco Beverage', 0, 0],
