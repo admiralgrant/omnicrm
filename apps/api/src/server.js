@@ -1030,10 +1030,24 @@ app.post('/invoices', { preHandler: requireAuth }, async (req, reply) => {
   return { invoice: inv };
 });
 
-// ---- email: SMTP auto-send (configured via env; silently falls back to manual mailto) ----
+// ---- email: Resend API first, then SMTP (configured via env; silently falls back to manual mailto) ----
 const SMTP_HOST = process.env.SMTP_HOST || '';
+const RESEND_KEY = process.env.RESEND_API_KEY || '';
 let nodemailerMod = null;
 async function sendEmail(to, subject, text) {
+  if (RESEND_KEY) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Zoria Access CRM <onboarding@zoriaaccess.ng>', to: [to], subject, text }),
+        signal: AbortSignal.timeout(8000),
+      });
+      return res.ok ? { sent: true, via: 'resend' } : { sent: false, reason: `resend ${res.status}` };
+    } catch (e) {
+      return { sent: false, reason: String(e.message).slice(0, 200) };
+    }
+  }
   if (!SMTP_HOST) return { sent: false, reason: 'smtp-not-configured' };
   try {
     if (!nodemailerMod) nodemailerMod = (await import('nodemailer')).default || (await import('nodemailer'));
@@ -1044,10 +1058,10 @@ async function sendEmail(to, subject, text) {
       auth: { user: process.env.SMTP_USER || '', pass: process.env.SMTP_PASS || '' },
     });
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@omnicrm.ng',
+      from: process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@zoriaaccess.ng',
       to, subject, text,
     });
-    return { sent: true };
+    return { sent: true, via: 'smtp' };
   } catch (e) {
     return { sent: false, reason: String(e.message).slice(0, 200) };
   }
