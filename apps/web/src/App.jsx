@@ -703,23 +703,24 @@ export default function App() {
   };
 
   // section onboarding guides: every account gets direction in every section it can see
+  // [icon, title, what it does, required info / data / uploads]
   const SECTION_GUIDES = {
-    dashboard: ['home', 'Your dashboard', 'Everything your department owns, at a glance. The pills here switch departments; the sidebar opens every section. Zuri (bottom right) answers questions about your data.'],
-    customers: ['users', 'Customer Book', 'Every customer your business deals with. Add them with their details and tags, then open a Ledger on any customer to see their running balance and history.'],
-    pipeline: ['kanban', 'Sales Pipeline', 'Deals move through stages here: lead, engaged, proposal, negotiation, won. Advance a customer as the deal progresses.'],
-    inbox: ['chat', 'Inbox', 'All your channels in one place: WhatsApp, Instagram, Messenger, TikTok and Email tabs. Claim a conversation, reply, and keep it moving.'],
-    invoices: ['receipt', 'Invoicing', 'Create invoices from your product catalog, add VAT optionally, and share the payment link. Payments land in the wallet and the customer ledger.'],
-    orders: ['package', 'Orders', 'Reps raise orders here, management approves them, and approved orders become invoices automatically.'],
-    mail: ['mail', 'Team Chat', 'Internal messaging for the whole team. # General is company-wide, your department has its own channel, and you can DM colleagues directly.'],
-    followups: ['phone', 'Follow-ups', 'Customers waiting to hear back, with due dates and times. Red means overdue, act on those first.'],
-    feedback: ['file', 'Feedback', 'Customer feedback collected by the team. Review what people are saying and respond from here.'],
-    reports: ['chart', 'Reports', 'The business numbers in one view: sales, receivables, stock and performance by period.'],
-    portal: ['user', 'My Portal', 'Your personal workspace: your activity, payslips, commissions and tasks.'],
-    ads: ['megaphone', 'Ads Studio', 'AI-assisted advertising for Meta and Google, managed for you. Spend analytics and recommendations included.'],
-    wallet: ['wallet', 'Wallet', 'The company money trail: every payment in and out, with the full transaction history.'],
-    expenses: ['receipt', 'Expenses', 'Log business expenses with categories and dates. Accounts and HR see the full picture; you see your own entries.'],
-    profile: ['user', 'Profile', 'Your company details, logo and bank information. These print on your invoices, so keep them current.'],
-    settings: ['sliders', 'Settings', 'Integrations, staff, feature access and your data exports. Owner territory.'],
+    dashboard: ['home', 'Your dashboard', 'Everything your department owns, at a glance. The pills here switch departments; the sidebar opens every section. Zuri (bottom right) answers questions about your data.', 'No setup needed. The figures update automatically as the team works.'],
+    customers: ['users', 'Customer Book', 'Every customer your business deals with. Add them with their details and tags, then open a Ledger on any customer to see their running balance and history.', 'Required to add a customer: name or company, phone, email, tags. Optional: an opening balance with a note. CSV import accepts: name, company, phone, email, tags, debt_ngn, debt_note.'],
+    pipeline: ['kanban', 'Sales Pipeline', 'Deals move through stages here: lead, engaged, proposal, negotiation, won. Advance a customer as the deal progresses.', 'No uploads needed. Set a customer\u2019s pipeline stage from the customer form; the deal value is optional.'],
+    inbox: ['chat', 'Inbox', 'All your channels in one place: WhatsApp, Instagram, Messenger, TikTok and Email tabs. Claim a conversation, reply, and keep it moving.', 'To connect a channel you need: a WhatsApp number, Instagram or Facebook page ID, TikTok account ID, or email mailbox address. Channels activate after business verification.'],
+    invoices: ['receipt', 'Invoicing', 'Create invoices from your product catalog, add VAT optionally, and share the payment link. Payments land in the wallet and the customer ledger.', 'Required per invoice: a customer and at least one item (product, quantity, unit price). VAT is optional. Your Profile supplies the logo, address and bank details that print on it.'],
+    orders: ['package', 'Orders', 'Reps raise orders here, management approves them, and approved orders become invoices automatically.', 'Required: customer, payment terms, delivery notes, and items picked from the catalog (prices auto-fill).'],
+    mail: ['mail', 'Team Chat', 'Internal messaging for the whole team. # General is company-wide, your department has its own channel, and you can DM colleagues directly.', 'Nothing to upload. Channels are seeded automatically; DMs and mentions need only the person\u2019s name.'],
+    followups: ['phone', 'Follow-ups', 'Customers waiting to hear back, with due dates and times. Red means overdue, act on those first.', 'Follow-ups come from contacts with a due date and time. Log an interaction from a customer\u2019s Ledger to schedule one.'],
+    feedback: ['file', 'Feedback', 'Customer feedback collected by the team. Review what people are saying and respond from here.', 'No setup. Entries come from team members and linked inbox conversations.'],
+    reports: ['chart', 'Reports', 'The business numbers in one view: sales, receivables, stock and performance by period.', 'No uploads. Reports pull live from invoices, orders, stock and expenses.'],
+    portal: ['user', 'My Portal', 'Your personal workspace: your activity, payslips, commissions and tasks.', 'No setup. Your activity, payslips and commissions flow in automatically from your department.'],
+    ads: ['megaphone', 'Ads Studio', 'AI-assisted advertising for Meta and Google, managed for you. Spend analytics and recommendations included.', 'Required to launch a campaign: business name, target audience, budget, and ad content (copy plus an image or video).'],
+    wallet: ['wallet', 'Wallet', 'The company money trail: every payment in and out, with the full transaction history.', 'No uploads. Balances come from payments; top-ups and payouts are recorded with a reason.'],
+    expenses: ['receipt', 'Expenses', 'Log business expenses with categories and dates. Accounts and HR see the full picture; you see your own entries.', 'Required per entry: category, description, amount and date.'],
+    profile: ['user', 'Profile', 'Your company details, logo and bank information. These print on your invoices, so keep them current.', 'Required for invoices: business name, address, phone, bank name and account number, plus a logo (PNG/JPG/WebP, any shape or size; 500\u00d7500 or larger looks sharpest, and it is never distorted).'],
+    settings: ['sliders', 'Settings', 'Integrations, staff, feature access and your data exports. Owner territory.', 'Adding staff needs: name, email, department, title and password. Data exports need nothing extra.'],
   };
   const dismissGuide = (v) => {
     const email = jwtPayload()?.email || 'anon';
@@ -737,7 +738,7 @@ export default function App() {
     return (
       <div className="guide-card">
         <div className="guide-ico"><Icon name={g[0]} size={16} /></div>
-        <div className="guide-body"><b>{g[1]}</b><p>{g[2]}</p></div>
+        <div className="guide-body"><b>{g[1]}</b><p>{g[2]}</p>{g[3] && <p className="guide-req"><b>You'll need:</b> {g[3]}</p>}</div>
         <button className="btn-ghost sm" onClick={() => dismissGuide(v)}>Got it</button>
       </div>
     );
