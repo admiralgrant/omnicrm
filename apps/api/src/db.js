@@ -642,5 +642,19 @@ if (!uCols.includes('phone')) db.exec('ALTER TABLE users ADD COLUMN phone TEXT')
 if (!uCols.includes('account_number')) db.exec('ALTER TABLE users ADD COLUMN account_number TEXT');
 if (!uCols.includes('bank_name')) db.exec('ALTER TABLE users ADD COLUMN bank_name TEXT');
 if (!uCols.includes('logo')) db.exec('ALTER TABLE users ADD COLUMN logo TEXT');
+// email verification (mandatory for new signups; existing accounts grandfathered as verified)
+if (!uCols.includes('email_verified')) {
+  db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');
+  db.exec('UPDATE users SET email_verified = 1');
+}
+if (!uCols.includes('verify_token')) db.exec('ALTER TABLE users ADD COLUMN verify_token TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS email_sync_queue (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  org TEXT,
+  event TEXT NOT NULL,                  -- signup | verified | resend
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  synced INTEGER NOT NULL DEFAULT 0
+)`);
 
 export default db;
