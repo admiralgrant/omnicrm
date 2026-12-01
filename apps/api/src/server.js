@@ -1595,6 +1595,30 @@ const HOW_TO_INDEX = {
   'signup': "New registrations land on the owner's dashboard Inbound card in real time, with verified or pending status, and sync to the accounts sheet automatically.",
 };
 
+// deep troubleshooting knowledge (symptom -> diagnosis + fix), evidence-based where possible
+const TROUBLESHOOT_INDEX = [
+  ['invoice error', "An error while saving an invoice usually means the page is running an old cached copy. Hard-refresh the browser (or log out and back in) and try again. If it still fails, the error is logged and the team can see it; say talk to a human."],
+  ['receipt', "Receipts download from the invoice detail page. If a download fails, refresh the invoice and try again from the same browser session; the download needs your login."],
+  ['logo', "To fix a missing or broken logo: go to Profile, upload it again as PNG, JPG or WebP. Any shape or size works, 500x500 or larger looks sharpest, and it is never distorted. It appears in the app and on your invoices."],
+  ['dashboard', "The dashboard refreshes automatically every time you land on it. If a number looks stale, switch to another section and come back; if it is still wrong, log out and back in and tell me what you expected to see."],
+  ['import', "CSV import lives in Customers, under Import. Columns: name, company, phone, email, tags, debt_ngn, debt_note. Balances without a note are flagged in the ledger until you explain where they came from."],
+  ['ledger note', "A customer with an 'origin note missing' chip has a balance that was entered without saying where it came from. Open the customer's Ledger and fill the note; every naira stays traceable."],
+  ['origin note', "A customer with an 'origin note missing' chip has a balance that was entered without saying where it came from. Open the customer's Ledger and fill the note; every naira stays traceable."],
+  ['team chat', "Team Chat has # General plus one private channel per department. You only see General, your own department's channel and your direct messages. If you need a channel you cannot see, ask the owner."],
+  ['wallet', "The wallet is a ledger of money in and out; real money moves through Paystack or Flutterwave. Payouts are processed by accounts. Nothing here holds your actual cash, and that keeps it licensing-safe."],
+  ['home screen', "To install the app: use your browser's share menu and tap Add to Home Screen. It opens full screen like a native app. On mobile, the menu button (hamburger) top-left opens every section."],
+  ["can't see", "Staff see only their department's sections. If you cannot see something, the owner can change your department in Settings. Nothing is broken, it is access control working."],
+  ['currency', "Foreign-currency invoices convert naira prices at the live rate when you create the invoice. The small processing fee applies only when payment is processed through the CRM, never on the invoice itself."],
+  ['dollar', "Dollar and other foreign-currency invoices convert naira prices at the live rate when you create the invoice. The small processing fee applies only when payment is processed through the CRM, never on the invoice itself."],
+  ['usd', "USD and other foreign-currency invoices convert naira prices at the live rate when you create the invoice. The small processing fee applies only when payment is processed through the CRM, never on the invoice itself."],
+  ['fee', "The only processing fee is the small FX fee when a foreign-currency payment is processed through the CRM. It is never charged on the invoice itself."],
+  ['sync', "The accounts sheet syncs in real time, with an automatic 15-minute backup sweep. The owner's Inbound card shows the sync status. If a row looks missing, wait a moment and refresh."],
+  ['slow', "If the app feels slow, it is usually the connection or an old cached copy. Refresh, and if it continues, say talk to a human with the screen name and the team will look at the server."],
+  ['verification', "Email verification is required for new accounts. If the link is missing, check spam, then use Resend verification on the login screen. Verified accounts log in normally."],
+  ['demo', "Demo links open a read-only guest view so visitors can browse safely. To use the full app, sign in with your own account from the main page."],
+  ['stage', "Set a customer's pipeline stage from the customer form, then move them along in the Pipeline section: lead, engaged, proposal, negotiation, won."],
+];
+
 function zuriOrgReply(message, ctx) {
   const m = String(message || '').toLowerCase();
   const has = (...w) => w.some((x) => m.includes(x));
@@ -1630,15 +1654,35 @@ function zuriOrgReply(message, ctx) {
   if (has('follow', 'due today')) {
     return ctx.followups.length ? `You have ${ctx.followups.length} follow-up(s) due: ${ctx.followups.slice(0, 5).map((f) => f.company || f.name).join(', ')}.` : 'No follow-ups due.';
   }
-  if (has('wallet', 'balance', 'my money')) {
+  if (has('wallet', 'balance', 'my money') && !has('withdraw', 'payout', 'withdrawal', 'move money', 'transfer')) {
     return `Your wallet balance is ₦${Number(ctx.wallet).toLocaleString()}.`;
   }
-  // tier / access diagnostics
+  // deep troubleshooting knowledge base (all key words must be present, apostrophe-safe)
+  for (const [key, answer] of TROUBLESHOOT_INDEX) {
+    const words = key.split(' ').filter(Boolean);
+    if (words.every((w) => m.includes(w))) return answer;
+  }
+  // inbox / channel diagnostics
   if (has('inbox', 'whatsapp', 'instagram', 'tiktok', 'messenger', 'channel')) {
     if (ctx.tier === 'basic') return `Your Basic plan doesn't include inbox channels. Upgrade to Start (₦24,999/mo) for WhatsApp, or Grow (₦39,999/mo) for all five channels.`;
     if (ctx.tier === 'start') return `Your Start plan includes WhatsApp only. Instagram, Messenger, TikTok and Email unlock on Grow (₦39,999/mo).`;
     return `Your ${ctx.tier} plan includes: ${ctx.channels.join(', ')}. Connect them from Inbox → the channel tab → Connect.`;
   }
+  // live diagnostics: check the org's actual state instead of guessing
+  if ((has('diagnose', 'check my account', 'why can', "why can't", 'not working', 'is broken', 'bug', 'error', 'fix this', 'troubleshoot', 'wrong with')) && !has('inbox', 'channel', 'whatsapp', 'instagram', 'tiktok', 'messenger')) {
+    const findings = [];
+    findings.push(`Plan: ${ctx.tier}.`);
+    findings.push(`Contacts: ${ctx.contacts} of ${ctx.contactCap || 'unlimited'} used.`);
+    findings.push(`Staff: ${ctx.staff} of ${ctx.staffCap || 'unlimited'} used.`);
+    findings.push(`Channels included: ${ctx.channels.length ? ctx.channels.join(', ') : 'none on this tier'}.`);
+    const atContactCap = ctx.contactCap > 0 && ctx.contacts >= ctx.contactCap;
+    const atStaffCap = ctx.staffCap > 0 && ctx.staff >= ctx.staffCap;
+    if (atContactCap) findings.push("That is why adding contacts is blocked: you are AT your plan's contact cap. Upgrade to lift it.");
+    if (atStaffCap) findings.push("That is why adding staff is blocked: you are AT your plan's staff cap. Upgrade to lift it.");
+    if (!atContactCap && !atStaffCap) findings.push("I found no blocks on your account. Tell me the exact screen and what happened (or the error text) and I will dig deeper; say talk to a human to escalate.");
+    return findings.join(' ');
+  }
+  // tier / access diagnostics
   if (has('why can', 'cannot', "can't", 'not see', 'missing', 'where is', 'upgrade')) {
     return `Your ${ctx.tier} plan includes: ${ctx.sections.join(', ')}. Anything else needs an upgrade. Caps: ${ctx.staff} of ${ctx.staffCap || 'unlimited'} staff, ${ctx.contacts} of ${ctx.contactCap || 'unlimited'} contacts.`;
   }
