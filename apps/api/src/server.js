@@ -556,6 +556,12 @@ function zuriReply(message) {
     }
     return "You can start small. Basic is ₦13,999 a month for products, inventory, invoicing and expenses, and every higher plan adds more. If the ready plans do not fit exactly, say Talk to a human and we will tailor one for you.";
   }
+  if (has('verify', 'verification', 'didn\'t get', 'did not get', 'not received', 'resend', 'cant log in', "can't log in", 'cannot log in', 'login issue', 'activate')) {
+    return "No stress. When you registered, we sent a verification link to your email from onboarding@resend.dev. Check your inbox AND spam folder. If you cannot find it, open the login screen, enter your email, and tap Resend verification, a fresh link arrives in seconds. Verified already? Then just log in and I will be waiting inside the app.";
+  }
+  if (has('what does zoria', 'who is zoria', 'meaning of zoria', 'zoria means', 'pronounce', 'pronunciation', 'zoh')) {
+    return "Zoria means dawn, from the Hebrew and Slavic word for the morning light. It is pronounced Zoh-ree-ah, with the stress on the first syllable. Fitting, because Zoria Access CRM is about bringing businesses into the light of organized systems.";
+  }
   if (has('whatsapp', 'instagram', 'tiktok', 'messenger', 'email', 'social', 'channel', 'inbox', 'chat with customer', 'customer chat')) {
     return "Zoria Access CRM brings WhatsApp, Instagram DMs, Facebook Messenger, TikTok DMs and email into ONE inbox. Each customer gets one thread, your team claims enquiries in real time, and unread counts sit on every channel tab.";
   }
@@ -1583,11 +1589,33 @@ const HOW_TO_INDEX = {
   'log': "Open a customer → Ledger → Log interaction. Record calls, WhatsApp chats, emails or meetings with a follow-up date and time.",
   'team': "Settings → Add staff. Give them a department and login; they only see their department's sections.",
   'logo': "Profile → Company logo → Upload. It shows on your invoices and across the app.",
+  'pipeline': "The Sales Pipeline lives in the sidebar under Sell. Move deals through lead, engaged, proposal, negotiation, won.",
+  'report': "Reports shows your sales, receivables, stock and performance by period, pulled live from your data.",
+  'onboarding': "Every section has an onboarding guide at the top explaining what it does and what you need. Dismiss each one when you are comfortable.",
+  'signup': "New registrations land on the owner's dashboard Inbound card in real time, with verified or pending status, and sync to the accounts sheet automatically.",
 };
 
 function zuriOrgReply(message, ctx) {
   const m = String(message || '').toLowerCase();
   const has = (...w) => w.some((x) => m.includes(x));
+  // identity + brand
+  if (has('who are you', 'who is zuri', 'what does zoria mean', 'meaning of zoria', 'what is zoria')) {
+    return "I'm Zuri, your AI assistant inside Zoria Access CRM. And the name Zoria means dawn, pronounced Zoh-ree-ah. Together we bring your business into the light of organized systems. Ask me about your numbers, how to do anything here, or your plan.";
+  }
+  // general pricing / upgrade
+  if (has('price', 'pricing', 'how much', 'upgrade', 'my plan', 'cost', 'subscription', 'tier')) {
+    const ladder = "Our plans: Basic ₦13,999/mo (₦5,999 first month), Start ₦24,999, Grow ₦39,999, Scale ₦59,999; yearly saves 9%.";
+    const upsell = ctx.tier === 'basic' ? "You are on Basic. Start (₦24,999) adds the full CRM, pipeline and WhatsApp inbox; Grow (₦39,999) adds all five channels; Scale (₦59,999) adds HR and everything unlimited." : ctx.tier === 'start' ? "You are on Start. Grow (₦39,999) adds Instagram, Messenger, TikTok and Email plus wallet; Scale (₦59,999) adds HR and unlimited everything." : ctx.tier === 'grow' ? "You are on Grow. Scale (₦59,999) adds the HR and payroll suite, Ads Studio and unlimited users." : "You are on Scale, the full platform.";
+    return `${ladder} ${upsell}`;
+  }
+  // customer ledger / traceability
+  if (has('ledger', 'how is balance', 'partial payment', 'trace', 'tracing', 'where did this amount come')) {
+    return "Every naira on a customer's account is traceable in their Ledger: each entry shows where it came from (invoice, order, payment), who recorded it, and the balance after. Partial payments are recorded by reps and confirmed by accounts. Open a customer and tap Ledger to see the full trail.";
+  }
+  // pipeline location (moved from dashboard)
+  if (has('pipeline', 'deal stage', 'kanban')) {
+    return "The Sales Pipeline has its own section: look in the sidebar under Sell. Stages run lead, engaged, proposal, negotiation, won, with the total open value at the top.";
+  }
   // data lookups
   if (has('owe', 'debt', 'debtor', 'who owes')) {
     const names = ctx.debtors.slice(0, 6).map((d) => `${d.company || d.name} (₦${Number(d.debt_ngn).toLocaleString()})`).join(', ');
@@ -1655,7 +1683,7 @@ app.post('/zuri/org/chat', { preHandler: requireAuth }, async (req, reply) => {
   let llmReply = null;
   if (process.env.LLM_API_KEY) {
     llmReply = await askLLM(
-      `You are Zuri inside Zoria Access CRM, helping a registered user of the "${ctx.tier}" plan. Their sections: ${ctx.sections.join(', ')}. Keep answers under 70 words, honest, no invented features. You can read their org: ${ctx.contacts} contacts, ${ctx.staff} staff, ${ctx.debtors.length} debtors, ${ctx.unpaid.length} unpaid invoices, ${ctx.low.length} low-stock products, wallet ₦${Number(ctx.wallet).toLocaleString()}. If they ask for a human or something you cannot do, tell them you are flagging the team.`,
+      `You are Zuri inside Zoria Access CRM, helping a registered user of the "${ctx.tier}" plan. Their sections: ${ctx.sections.join(', ')}. Keep answers under 70 words, honest, no invented features. You can read their org: ${ctx.contacts} contacts, ${ctx.staff} staff, ${ctx.debtors.length} debtors, ${ctx.unpaid.length} unpaid invoices, ${ctx.low.length} low-stock products, wallet ₦${Number(ctx.wallet).toLocaleString()}. Product facts: pricing ladder Basic ₦13,999/mo (₦5,999 first month), Start ₦24,999, Grow ₦39,999, Scale ₦59,999, yearly saves 9%. "Zoria" means dawn, pronounced Zoh-ree-ah. Every customer balance is traceable in the Ledger with origin notes. New signups must verify their email (link from onboarding@resend.dev, resend from the login screen); the owner sees signups on the Inbound card and the super admin sees everything in the platform console. Every section has an onboarding guide explaining what it does and what is needed. The Sales Pipeline is in the sidebar under Sell. CSV import lives in Customers, CSV export in Settings under Data. If they ask for a human or something you cannot do, tell them you are flagging the team.`,
       `User: ${message}`,
     );
   }
