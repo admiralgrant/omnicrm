@@ -1,6 +1,6 @@
-# OmniCRM — The All-in-One Smart CRM for Every Business
+# Zoria Access CRM — The All-in-One Smart CRM for Every Business
 
-**Product Blueprint v0.2** · AI-powered, affordable digitalization for nano, micro, small, medium and enterprise businesses · Prepared for Grant Ojijieme · Updated 25 Nov 2026 (v0.1 → v0.2: pricing relaunch, built-feature inventory, tier system, Zuri AI, platform console)
+**Product Blueprint v0.3** · AI-powered, affordable digitalization for nano, micro, small, medium and enterprise businesses · Prepared for Grant Ojijieme (Zoria Access Limited) · Updated 1 Dec 2026 (v0.2 → v0.3: rebrand OmniCRM → Zoria Access CRM, mandatory email verification live via Resend, in-app Zuri agent, customer ledger, onboarding guides, CSV import/export, final tier pricing)
 
 ---
 
@@ -22,8 +22,8 @@ AI has changed the economics: tasks that used to need analysts — lead scoring,
 
 | Segment | Who they are | Core need | Plan |
 |---|---|---|---|
-| Nano (1 person) | Side hustles, artisans, POS agents, freelancers | Track customers and debts; look professional | Start |
-| Micro (2–5 staff) | Shops, salons, bakeries, small service firms | Invoicing, inventory, follow-ups | Start / Grow |
+| Nano (1 person) | Side hustles, artisans, POS agents, freelancers | Track customers and debts; look professional | Basic |
+| Micro (2–5 staff) | Shops, salons, bakeries, small service firms | Invoicing, inventory, follow-ups | Start |
 | Small (6–50 staff) | Retailers, clinics, schools, agencies, FM firms | Pipeline, team targets, AI copilot, reports | Grow |
 | Medium (50–200) | Manufacturers, distributors, property firms | Multi-branch, integrations, permissions | Scale |
 | Enterprise | Corporates, franchises, institutions | Custom objects, SSO, SLA | Enterprise (roadmap) |
@@ -33,57 +33,74 @@ AI has changed the economics: tasks that used to need analysts — lead scoring,
 Every module is optional and tier-gated — a nano business uses 10% of the product and an enterprise uses 100%. Same codebase, same beautiful interface.
 
 ### 1. CRM Core
-Contacts, deals (kanban pipeline), tasks, quotes, activity timeline, duplicates merge. Per-dept access control — staff only see what concerns them.
+Contacts (Customer Book), deals in their own Pipeline section (stage board: lead → engaged → proposal → negotiation → won, with advance/move-back and open-value header), follow-ups with due dates AND times (overdue shown red), per-dept access control — staff only see what concerns them. CSV import of contacts (with opening-balance notes) and CSV export of contacts, invoices and the ledger.
 
-### 2. Sales & Outreach
-Follow-up engine with Zuri-drafted nudges (human approves before send), custom-order pricing flow (rep proposes → leadership approves → accounts raises the invoice), commission tracking, sales-rep invoice visibility rules.
+### 2. Customer Ledger (traceability protocol)
+Every naira on a customer's account has an append-only origin: `contact_ledger` rows (direction, amount, balance_after, source, source_ref, note, created_by). The balance is ALWAYS derived from the ledger through a single write path — invoices and orders auto-debit, every payment path auto-credits, manual balances require an origin note (missing notes are flagged with an inline fix). Partial payments: reps record, accounts verifies (confirm/reject), progress bar per invoice.
 
-### 3. Unified Multi-Channel Inbox (flagship)
-WhatsApp, Instagram DMs, Facebook Messenger, TikTok DMs and Email in ONE inbox. One thread per customer, unread badges per channel, per-channel connect screens, inbound webhooks staged for Meta/TikTok (live once business verification lands). Real-time 6-second polling.
+### 3. Sales & Outreach
+Follow-up engine with Zuri-drafted nudges (human approves before send), order flow with pricing authority (rep proposes → leadership approves → accounts raises the invoice at the approved number), commission tracking, sales-rep invoice visibility rules (own customers, after delivery; leads see all).
 
-### 4. Support Desk (multi-agent, real time)
-Multiple support staff log in simultaneously and split enquiries: claim/release with collision protection (double-claim blocked), assignee visibility ("with Funmi"), auto-claim on reply, bulk read on open.
+### 4. Unified Multi-Channel Inbox + Support Desk (flagship)
+WhatsApp, Instagram DMs, Facebook Messenger, TikTok DMs and Email in ONE inbox. One thread per customer, unread badges per channel, per-channel connect screens, inbound webhooks staged for Meta/TikTok (live once business verification lands). Multi-agent support: claim/release with collision protection, assignee visibility ("with Funmi"), auto-claim on reply, bulk read, 6-second polling.
 
 ### 5. Ops / Digitalization
-Invoicing with payment links and receivables, FX conversion for foreign invoices (NGN/USD/EUR/GBP, 1.5% fee), sales orders with delivery confirmation, self-updating inventory (stock in, movements ledger, auto-deduction on delivery or payment, daily/weekly/monthly/quarterly/biannual/year digests), expenses with categories and date-range reports (up to 12 months), in-app wallet (virtual balance + ledger; real money moves via Paystack/Flutterwave payouts), staff shifts and commissions.
+- **Invoicing**: catalog-driven items with live line totals, optional VAT (7.5%), premium PDF invoices (brand header, logo, BILL TO card, banded items, HOW TO PAY bank block, "Powered by Zoria Access CRM"), payment links, receivables, payment receipts with images, idempotent mark-paid and webhook guards.
+- **Multi-currency**: USD/EUR/GBP invoices convert at live FX at creation; books stay naira; the 1.5% FX processing fee applies ONLY at payment time, never on the document.
+- **Orders**: sales orders with delivery confirmation and auto-invoice on approval.
+- **Inventory**: stock in/out ledger as single source of truth, auto-deduction at delivery or payment (double-fire guarded), daily AI digest at 8am Lagos under a dedicated "Inventory Updates" icon visible company-wide.
+- **Expenses**: categorized, date-range reports (12-month cap), role-scoped visibility.
+- **Wallet**: virtual balance + full transaction ledger (licensing-safe: real money moves via Paystack/Flutterwave).
 
 ### 6. HR Suite
-Staff onboarding, payroll runs, salary advances, pension (8% staff / 10% employer), HMO plans, leave, attendance clock-in/out, payslips, department assignment.
+Staff onboarding (role explainers on first login), payroll runs, salary advances, pension (8% staff / 10% employer), HMO plans, leave, attendance clock-in/out, payslips, department assignment.
 
-### 7. Zuri AI (the CRM's assistant)
-- Hero-page chat widget: answers pricing, features, demo booking 24/7; quick chips; lead capture.
-- Human handoff bridge: visitor's name + number lands as a real inbox thread in the CRM; staff replies flow back into the visitor's chat.
-- In-app: follow-up drafts, WhatsApp reply drafts, activity reports, inventory digests.
-- Fully logged (zuri_logs); rule-based today with automatic LLM upgrade when an API key is configured; human-approval gate on all outgoing AI drafts.
+### 7. Team Chat (internal Slack-style)
+# General + one private channel per department, direct messages, @mentions with department tags; server-enforced access (403 on read and post); CEO as pseudo-contact for DMs; Basic tier does NOT see Team Chat.
 
-### 8. Insights
-Dashboards with KPIs, sales/cash/conversion reports, per-department AI activity reports, inventory updates icon (company-wide), notification bell with deep links.
+### 8. Zuri AI (the CRM's assistant)
+- **Hero-page chat widget**: instant pricing/feature/demo answers, quick chips, lead capture, human handoff bridge (visitor becomes a real inbox thread; staff replies flow back into the visitor's chat).
+- **In-app agent (v3, rules-first + LLM)**: every logged-in user can ask Zuri about their data (who owes, unpaid invoices, low stock, follow-ups, wallet), how-to questions, and plan limits; escalation routes to the owner's inbound desk; every Q&A is audit-logged; the owner gets a live Zuri activity feed.
+- **Drafts & digests**: follow-up drafts, WhatsApp reply drafts, AI activity reports, inventory digests.
+- LLM live via DeepSeek (server-only key) with rules-first fast path (7–16ms on matched intents) and per-session rate guard.
 
-### 9. Platform Console (super admin)
-Dedicated super-admin login: all organizations, one-click impersonation with "Return to Platform" banner, password resets, per-org granular feature toggles (13 switches), demo-link management (platform-only), full audit trail, platform KPIs. Live accounts sheet (Google) auto-syncs every new staff login and signup (15-min cron).
+### 9. Email Verification & Inbound Desk (live)
+- **Mandatory email verification** for every signup (hero or registration): verification link emailed via Resend (SMTP fallback wired), verified-branded page, resend flow, unverified logins blocked; existing accounts grandfathered.
+- **Inbound desk**: the owner sees every signup instantly with verified/pending status, the accounts sheet syncs in real time, and a separate "Signup Emails" live sheet records every signup/verified/resend event.
+- **Super admin** gets a Signup emails card (counters, per-email events, sheet-sync status). Owner sees the feed; orgs see neither.
 
-### 10. Experience
-Dark mode (semantic tokens), mobile drawer navigation, time-aware greeting, premium landing page with tiered pricing, guest demo mode (read-only), accounts ledger in the repo and Drive.
+### 10. Onboarding & Guided Experience
+Owner workspace checklist (tier-aware, deep-links into forms), staff role explainers, and section-by-section onboarding guides for EVERY account and EVERY section (16 sections, each stating what the section does and the required info/data/uploads), per-user dismissal. PWA "add to home screen" nudge. Coached empty states and status-filter tabs on every list.
 
-## 5. Pricing (Live — relaunched 26 Nov)
+### 11. Insights
+Dashboards with KPIs (auto-refresh on landing), sales/cash/conversion reports, per-department AI activity reports, notification bell with deep links.
 
-Monthly + yearly (billed yearly, 9% discount). From ₦13,999/month.
+### 12. Platform Console (super admin)
+Dedicated super-admin login: all organizations, one-click impersonation with "Return to Platform" banner, password resets, per-org granular feature toggles, demo-link management (platform-only, zero traces in org apps), full audit trail, platform KPIs, signup-emails ledger. Super admin is superior to everything; the owner runs the inbound desk; orgs see only themselves.
 
-| Tier | Monthly | Yearly (billed yearly) | Staff | Contacts | Inbox channels | Includes |
+### 13. Experience & Brand
+"Zoria Access CRM" brand (evergreen + gold mark, two-tone wordmark), dark mode (semantic tokens), mobile hamburger-drawer navigation, time-aware greeting, premium landing page with tiered pricing (users per tier stated), guest demo mode (read-only), live accounts sheet + signup-emails sheet in Drive, PWA installable.
+
+## 5. Pricing (Final Tier Ladder — Live)
+
+Monthly + yearly (billed yearly = monthly × 12 × 0.91, 9% discount). From ₦13,999/month; Basic first month ₦5,999.
+
+| Tier | Monthly | Yearly | Users | Contacts | Inbox channels | Includes |
 |---|---|---|---|---|---|---|
-| Start | ₦13,999 | ₦152,869/yr | up to 3 | 500 | WhatsApp | Contacts, deals & pipeline, WhatsApp inbox, invoicing & payment links, follow-ups, community support |
-| Grow | ₦27,999 | ₦305,749/yr | up to 10 | 5,000 | All 5 channels | Everything in Start + Instagram/Messenger/TikTok/Email inbox, Zuri AI drafts, inventory, expenses, wallet, team chat |
-| Scale | ₦48,999 | ₦535,069/yr | unlimited | unlimited | All 5 channels | Everything in Grow + HR & payroll, Ads Studio (roadmap), priority support |
+| Basic | ₦13,999 | ₦152,869/yr | 1 | 100 | none | Customers, products & stock, invoicing, expenses, profile |
+| Start | ₦24,999 | ₦272,989/yr | 3 | 500 | WhatsApp | Everything in Basic + full CRM & pipeline, WhatsApp inbox, follow-ups, team chat, community support |
+| Grow | ₦39,999 | ₦436,789/yr | 10 | 5,000 | all 5 | Everything in Start + Instagram/Messenger/TikTok/Email inbox, Zuri AI, inventory, wallet, reports |
+| Scale | ₦59,999 | ₦655,189/yr | unlimited | unlimited | all 5 | Everything in Grow + HR & payroll suite, Ads Studio, priority support |
 
-Enforced in-app: tier limits block contacts/staff beyond the cap with an upgrade message; non-included channels return 403 with the upgrade path; each org's Account section shows its plan, caps and usage.
+Enforced in-app: tier limits block contacts/staff beyond the cap with an upgrade message; non-included channels return 403 with the upgrade path; tier demo orgs (basic/start/grow/scale) are permanent test fixtures.
 
-*Superseded v0.1 pricing (₦0 / ₦2,500 / ₦7,500 / ₦25,000) is retired.*
+*Superseded: v0.1 pricing (₦0/₦2,500/₦7,500/₦25,000) and v0.2's 3-tier ladder are retired.*
 
-Monetization extras: transaction fee on invoice payments collected in-app (~1%), storefront sales commission, WhatsApp API message bundles, Ads Studio fee (% of ad spend, default 10%), partner/agency resale program.
+Monetization extras: 1.5% FX processing fee at payment time, storefront sales commission, WhatsApp API message bundles, Ads Studio fee (% of ad spend, default 10%), partner/agency resale program.
 
 ## 6. The AI Layer — Where "Smart" Lives
 
-Live today (rule-based, LLM-ready): follow-up engine, WhatsApp reply drafts, activity reports, inventory digests, Zuri hero bot + handoff.
+Live today: rules-first + LLM (DeepSeek) follow-up engine, WhatsApp reply drafts, activity reports, inventory digests, Zuri hero bot + handoff, Zuri in-app agent with data lookups, tier diagnostics and escalation.
 
 Roadmap: Speak-to-CRM (voice/typed sale entry), lead scoring, forecasting, ask-your-data in plain language, invoice chaser (escalating reminders), Monday 8am WhatsApp owner's digest.
 
@@ -92,9 +109,9 @@ Roadmap: Speak-to-CRM (voice/typed sale entry), lead scoring, forecasting, ask-y
 We do not fight on features with the giants — we fight on access. The 39m MSMEs that can't afford or understand them are the market.
 
 - WhatsApp-native: yes (giants: partial or no)
-- AI for nano-users: free tier gets the copilot too (giants: enterprise only)
+- AI for nano-users: Basic tier gets the copilot too (giants: enterprise only)
 - Naira-native pricing: yes (giants: dollar)
-- Zero-training: chat-first, 3 clicks to anything
+- Zero-training: chat-first, 3 clicks to anything, guided onboarding in every section
 
 ## 8. UX Principles — "Super Intuitive" Is a Feature
 
@@ -103,22 +120,22 @@ We do not fight on features with the giants — we fight on access. The 39m MSME
 - Mobile-first PWA: works on a budget Android phone on 3G.
 - Zero jargon: "Customer Book", "Money In/Out", "Who to Call Today".
 - One beautiful design system; dark mode for low-light shops.
-- Guided first run: 90-second onboarding.
+- Guided first run: every account gets onboarding direction for every section, with the required info stated up front.
 
 ## 9. Technology & Build Approach
 
-- **Live implementation:** React (Vite PWA) frontend · Node.js (Fastify) API · SQLite (single-file, per-tenant data) · JWT auth with department claims · bcrypt passwords · Cloudflare tunnel for public demo.
-- **Production target:** PostgreSQL with multi-tenant isolation + per-tenant encryption keys; Capacitor wrappers for app stores; permanent domain.
+- **Live implementation:** React (Vite PWA) frontend · Node.js (Fastify) API · SQLite (single-file, per-tenant data) · JWT auth with department claims · bcrypt passwords · Cloudflare tunnel for public demo · Resend email API (SMTP fallback) for verification and sends · DeepSeek LLM (server-only key) · Google Sheets live sync (accounts + signup emails) · Git-tracked monorepo, every milestone committed.
+- **Production target:** PostgreSQL with multi-tenant isolation + per-tenant encryption keys; Capacitor wrappers for app stores; permanent domain (zoriaaccess.ng / .com).
 - **AI:** LLM APIs (DeepSeek/Groq cost floor, GPT-4o-mini balance, Gemini Flash multilingual) via a server-only key — never in the browser; strict guardrails; AI never sends without human approval; per-org daily caps and full AI audit trail.
 - **Payments:** Paystack/Flutterwave for in-app invoice collection (demo-pay fallback live today).
 - **WhatsApp:** Cloud API endpoints staged; BSP (360dialog-style) for broadcast at launch.
 
 ## 10. Go-to-Market & Roadmap
 
-- **DONE:** CRM core, multi-channel inbox, support desk, invoicing, orders, inventory, wallet, expenses, HR, Zuri, platform console, tier system, dark mode, accounts sheet sync.
+- **DONE:** CRM core, pipeline, customer ledger + partial payments, multi-channel inbox, support desk, invoicing (premium PDF, VAT, multi-currency), orders, inventory + digests, wallet, expenses, HR, team chat, Zuri hero bot + handoff + in-app agent, email verification (Resend) + inbound desk + signup emails sheet, onboarding guides, CSV import/export, platform console + demo links, tier system (final ladder), dark mode, rebrand to Zoria Access CRM, accounts sheet real-time sync.
 - **M4 (Ads Studio Phase A):** campaign wizard, budget + % fee engine, Meta Ads connect, basic analytics, Paystack billing.
 - **M5 (Phase B–C):** Google Ads, ROI matching to CRM sales, WhatsApp ad reports, AI optimisation, iOS/Android wrappers.
-- **Also ahead:** Speak-to-CRM, broadcast with templates, mini storefront, lead scoring, forecasting, ask-your-data, email auto-send (SMTP), permanent domain, business verification for live Meta/TikTok channels.
+- **Also ahead:** Speak-to-CRM, broadcast with templates, mini storefront, lead scoring, forecasting, ask-your-data, permanent domain + Resend domain verification, business verification for live Meta/TikTok channels, Paystack live keys.
 
 ## 11. Risks & Mitigations
 
@@ -127,15 +144,16 @@ We do not fight on features with the giants — we fight on access. The 39m MSME
 - Data/privacy → local hosting option, transparent data policy, no data selling.
 - Competition (Zoho, Bitrix, local startups) → out-price, out-UX, out-distribute through agent/reseller networks and business communities.
 - AI hallucination in customer-facing messages → human-approval gate on ALL outgoing messages; no exceptions.
+- Email deliverability → Resend domain verification (zoriaaccess domain) before mass sends; verification links already use the public base URL.
 - Real PII in demo seed → anonymized; further PII-gating before LLM goes live on real data.
 
 ## 12. Immediate Next Steps
 
+- Verify zoriaaccess.ng / .com in Resend so verification emails reach ALL signups (today: account-owner email only).
 - Business verification for Meta + TikTok so live messages flow into the unified inbox.
 - Paystack secret key for real in-app payments (demo-pay live today).
-- LLM API key (DeepSeek/Groq) to switch Zuri and the copilot from rules to full intelligence.
-- SMTP/IMAP credentials for the email channel.
 - Permanent domain + Capacitor app wrappers.
 - Sign the first 20 design-partner businesses from Bescon and church networks.
+- Record 3–5 minute demo videos of each flagship workflow (the productized-agent playbook).
 
 *Sources informing the blueprint: sage.com CRM (Nigeria), zoho.com/crm, hubspot.com/products/crm, zapier.com CRM research, salesforce.com/crm, respond.io (inbox + pricing benchmark).*
