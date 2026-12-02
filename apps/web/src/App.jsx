@@ -13,7 +13,7 @@ const orgLogoSrc = (url) => {
   const t = localStorage.getItem(tokenKey);
   return `${API}${url}${url.includes('?') ? '&' : '?'}auth=${t || ''}`;
 };
-const FEATURE_KEYS = ['customers', 'inbox', 'invoices', 'followups', 'feedback', 'reports', 'ads', 'hr', 'pipeline', 'orders', 'chat', 'wallet', 'expenses'];
+const FEATURE_KEYS = ['customers', 'inbox', 'invoices', 'followups', 'feedback', 'reports', 'ads', 'hr', 'pipeline', 'orders', 'chat', 'wallet', 'expenses', 'production'];
 // A demo-link tab must always boot clean: never carry an old session into guest mode.
 if (typeof window !== 'undefined' && sessionStorage.getItem('omnicrm_demo') && localStorage.getItem(tokenKey)) {
   localStorage.removeItem(tokenKey);
@@ -65,6 +65,11 @@ export default function App() {
   const [zuriOpen, setZuriOpen] = useState(false);
   const [zuriOrg, setZuriOrg] = useState([]); // [{who: 'me'|'zuri', text}]
   const [logForm, setLogForm] = useState(null); // {type, note, followup_date, followup_time}
+  const [prodData, setProdData] = useState(null); // production module: {production, raw_materials, enabled}
+  const [prodForm, setProdForm] = useState(null); // {product_id, qty, note}
+  const [recipeFor, setRecipeFor] = useState(null); // product id with recipe editor open
+  const [recipeRows, setRecipeRows] = useState([]); // [{component_id, qty}]
+  const refreshProd = async () => { try { setProdData(await api('/production')); } catch { setProdData(null); } };
   const [interactions, setInteractions] = useState([]); // contact activity log
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
@@ -97,6 +102,7 @@ export default function App() {
   const [fx, setFx] = useState(null);
   const [prodView, setProdView] = useState('list'); // list | form
   const [prodForm, setProdForm] = useState(null);
+  const [invTypeFilter, setInvTypeFilter] = useState('all'); // all | finished | raw_material
   const [custView, setCustView] = useState('list'); // list | form
   const [custForm, setCustForm] = useState(null);
   const [custLedger, setCustLedger] = useState(null); // {contact, balance, ledger_total, entries}
@@ -323,6 +329,9 @@ export default function App() {
     if (token && view === 'wallet') {
       (async () => { try { setWalletData(await api('/wallet')); } catch { /* n/a */ } })();
     }
+    if (token && view === 'production') {
+      (async () => { try { setProdData(await api('/production')); } catch { setProdData(null); } })();
+    }
   }, [view, token]);
 
   const login = async (email, password) => {
@@ -508,11 +517,11 @@ export default function App() {
     setProducts(p.products); setStockValue(p.stock_value); setLowCount(p.low_count);
   };
   const openNewProduct = () => {
-    setProdForm({ id: null, name: '', sku: '', category: 'Emulsion', stock: 0, low_stock_at: 5, unit_cost: 0, unit_price: 0 });
+    setProdForm({ id: null, name: '', sku: '', category: 'Emulsion', stock: 0, low_stock_at: 5, unit_cost: 0, unit_price: 0, type: 'finished' });
     setProdView('form');
   };
   const openEditProduct = (p) => {
-    setProdForm({ id: p.id, name: p.name, sku: p.sku || '', category: p.category, stock: p.stock, low_stock_at: p.low_stock_at, unit_cost: p.unit_cost, unit_price: p.unit_price });
+    setProdForm({ id: p.id, name: p.name, sku: p.sku || '', category: p.category, stock: p.stock, low_stock_at: p.low_stock_at, unit_cost: p.unit_cost, unit_price: p.unit_price, type: p.type || 'finished' });
     setProdView('form');
   };
   const saveProduct = async () => {
@@ -669,6 +678,7 @@ export default function App() {
     ['invoices', 'receipt', 'Invoicing'],
     ['orders', 'package', 'Orders'],
     ['mail', 'mail', 'Team Chat'],
+    ['production', 'factory', 'Production'],
     ['followups', 'phone', 'Follow-ups'],
     ['feedback', 'file', 'Feedback'],
     ['reports', 'chart', 'Reports'],
@@ -685,7 +695,7 @@ export default function App() {
     { label: null, keys: ['dashboard'] },
     { label: 'Sell', keys: ['customers', 'pipeline', 'invoices', 'orders'] },
     { label: 'Serve', keys: ['inbox', 'mail', 'followups', 'feedback'] },
-    { label: 'Grow', keys: ['reports', 'ads', 'wallet', 'expenses'] },
+    { label: 'Grow', keys: ['reports', 'ads', 'wallet', 'expenses', 'production'] },
     { label: 'You', keys: ['portal', 'profile', 'settings'] },
   ];
 
@@ -750,7 +760,7 @@ export default function App() {
 
   // grouped sidebar: flat nav filtered by tier/department, rendered under section labels
   const groupedNav = (closeDrawer) => NAV_GROUPS.map((g) => {
-    const items = nav.filter(([k]) => g.keys.includes(k) && allowed(k));
+    const items = nav.filter(([k]) => g.keys.includes(k) && (allowed(k) || k === 'production'));
     if (!items.length) return null;
     return (
       <div key={g.label || 'top'} className="nav-group">
@@ -1089,13 +1099,20 @@ export default function App() {
                 <input placeholder="e.g. Emulsion Paint, Ocean Blue 20L" value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} />
                 <div className="inv-item-row">
                   <div className="inv-field">
+                    <label className="inv-label">Item type</label>
+                    <select value={prodForm.type || 'finished'} onChange={(e) => setProdForm({ ...prodForm, type: e.target.value })}>
+                      <option value="finished">Finished product</option>
+                      <option value="raw_material">Raw material</option>
+                    </select>
+                  </div>
+                  <div className="inv-field">
                     <label className="inv-label">SKU (stock code)</label>
                     <input placeholder="e.g. P-EMU-4L" value={prodForm.sku} onChange={(e) => setProdForm({ ...prodForm, sku: e.target.value })} />
                   </div>
-                  <div className="inv-field">
-                    <label className="inv-label">Category</label>
-                    <input placeholder="e.g. Emulsion, Gloss, Primer" value={prodForm.category} onChange={(e) => setProdForm({ ...prodForm, category: e.target.value })} />
-                  </div>
+                </div>
+                <div className="inv-field">
+                  <label className="inv-label">Category</label>
+                  <input placeholder="e.g. Emulsion, Gloss, Primer" value={prodForm.category} onChange={(e) => setProdForm({ ...prodForm, category: e.target.value })} />
                 </div>
                 <div className="inv-item-row">
                   <div className="inv-field">
@@ -1166,16 +1183,21 @@ export default function App() {
                 ) : (
                   <div className="card">
                     <div className="inv-head"><h3><Icon name="package" size={14} /> Inventory</h3><div><button className="btn-ghost sm" onClick={() => setStockInForm({ product_id: '', qty: 1, note: '' })}><Icon name="down" size={14} /> Stock in</button> <button className="btn-primary sm" onClick={openNewProduct}>+ Add product</button></div></div>
-                    {products.map((p) => (
+                    <div className="dept-pills">
+                      <button className={`pill ${invTypeFilter === 'all' ? 'active' : ''}`} onClick={() => setInvTypeFilter('all')}>All</button>
+                      <button className={`pill ${invTypeFilter === 'finished' ? 'active' : ''}`} onClick={() => setInvTypeFilter('finished')}>Products</button>
+                      <button className={`pill ${invTypeFilter === 'raw_material' ? 'active' : ''}`} onClick={() => setInvTypeFilter('raw_material')}>Raw materials</button>
+                    </div>
+                    {products.filter((p) => invTypeFilter === 'all' || (p.type || 'finished') === invTypeFilter).map((p) => (
                       <div key={p.id} className="inv-row">
                         <div className="thread-ava"><Icon name="package" size={14} /></div>
                         <div className="thread-info">
-                          <b>{p.name}</b>
+                          <b>{p.name}{(p.type || 'finished') === 'raw_material' && <span className="chip low" style={{ marginLeft: 6 }}>raw</span>}</b>
                           <span>{p.sku} · {p.category} · alert at {p.low_stock_at}</span>
                         </div>
                         <div className="inv-right">
                           <div className="inv-amt">{p.stock} units</div>
-                          {p.low && <span className="chip low">low stock</span>}
+                          {(p.low || Number(p.stock) <= Number(p.low_stock_at)) && <span className="chip low">LOW</span>}
                           <button className="btn-ghost sm" onClick={() => openEditProduct(p)}><Icon name="pencil" size={14} /> Edit</button>
                         </div>
                       </div>
@@ -1241,13 +1263,20 @@ export default function App() {
                 <input placeholder="e.g. Emulsion Paint, Ocean Blue 20L" value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} />
                 <div className="inv-item-row">
                   <div className="inv-field">
+                    <label className="inv-label">Item type</label>
+                    <select value={prodForm.type || 'finished'} onChange={(e) => setProdForm({ ...prodForm, type: e.target.value })}>
+                      <option value="finished">Finished product</option>
+                      <option value="raw_material">Raw material</option>
+                    </select>
+                  </div>
+                  <div className="inv-field">
                     <label className="inv-label">SKU (stock code)</label>
                     <input placeholder="e.g. P-EMU-4L" value={prodForm.sku} onChange={(e) => setProdForm({ ...prodForm, sku: e.target.value })} />
                   </div>
-                  <div className="inv-field">
-                    <label className="inv-label">Category</label>
-                    <input placeholder="e.g. Emulsion, Gloss, Primer" value={prodForm.category} onChange={(e) => setProdForm({ ...prodForm, category: e.target.value })} />
-                  </div>
+                </div>
+                <div className="inv-field">
+                  <label className="inv-label">Category</label>
+                  <input placeholder="e.g. Emulsion, Gloss, Primer" value={prodForm.category} onChange={(e) => setProdForm({ ...prodForm, category: e.target.value })} />
                 </div>
                 <div className="inv-item-row">
                   <div className="inv-field">
@@ -1902,6 +1931,91 @@ export default function App() {
               </div>
             )}
 
+        {view === 'production' && (
+          <div className="card">
+            <div className="inv-head"><h3><Icon name="factory" size={14} /> Production</h3>{orgFeats?.production && !isGuest && <button className="btn-ghost sm" onClick={refreshProd}><Icon name="refresh" size={13} /> Refresh</button>}</div>
+            {!orgFeats?.production ? (
+              <div className="empty-coach">
+                <div className="empty-coach-icon">🏭</div>
+                <b>Production module: paid add-on</b>
+                <p className="muted">For manufacturers: track raw materials, define recipes, and plan production runs. Orders that exceed stock automatically plan production. This module is available on request for an extra fee. Contact the Zoria Access team to activate it for your organization.</p>
+              </div>
+            ) : (
+              <>
+                {prodForm ? (
+                  <div className="quick-form" style={{ flexWrap: 'wrap', marginBottom: 10 }}>
+                    <select value={prodForm.product_id || ''} onChange={(e) => setProdForm({ ...prodForm, product_id: e.target.value })}>
+                      <option value="">Pick a finished product</option>
+                      {products.filter((p) => (p.type || 'finished') === 'finished').map((p) => <option key={p.id} value={p.id}>{p.name} (stock {p.stock})</option>)}
+                    </select>
+                    <input type="number" placeholder="Quantity to produce" value={prodForm.qty || ''} onChange={(e) => setProdForm({ ...prodForm, qty: e.target.value })} />
+                    <input placeholder="Note (optional)" value={prodForm.note || ''} onChange={(e) => setProdForm({ ...prodForm, note: e.target.value })} />
+                    <button className="btn-primary sm" onClick={async () => {
+                      if (!prodForm.product_id || !(Number(prodForm.qty) > 0)) { alert('Pick a product and a quantity.'); return; }
+                      await api('/production', { method: 'POST', body: JSON.stringify({ product_id: Number(prodForm.product_id), qty: Number(prodForm.qty), note: prodForm.note }) });
+                      setProdForm(null); refreshProd();
+                    }}><Icon name="check" size={13} /> Plan run</button>
+                    <button className="btn-ghost sm" onClick={() => setProdForm(null)}>Cancel</button>
+                  </div>
+                ) : (
+                  !isGuest && <button className="btn-primary sm" onClick={() => setProdForm({ product_id: '', qty: '', note: '' })}><Icon name="plus" size={13} /> Plan a production run</button>
+                )}
+                {(prodData?.production || []).length === 0 && <p className="muted" style={{ marginTop: 8 }}>No production runs yet. Planned runs appear here, and orders that exceed stock plan them automatically.</p>}
+                {(prodData?.production || []).map((r) => (
+                  <div key={r.id} className="ledger-row" style={{ alignItems: 'flex-start' }}>
+                    <div className="thread-info">
+                      <b>{r.product_name} × {r.qty}</b>
+                      <span className={`chip ${r.status === 'done' ? 'closed' : r.status === 'in_progress' ? 'warn' : 'low'}`}>{r.status.replace('_', ' ')}</span>
+                      <span>{r.note || ''}{r.components.length > 0 && ` · Recipe: ${r.components.map((c) => `${c.component_name} × ${c.qty * r.qty} (${c.component_stock} in stock)`).join(', ')}`}</span>
+                    </div>
+                    <div className="inv-right" style={{ flexDirection: 'row', gap: 6 }}>
+                      {r.status === 'planned' && <button className="btn-ghost sm" onClick={async () => { await api(`/production/${r.id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'in_progress' }) }); refreshProd(); }}>Start</button>}
+                      {r.status !== 'done' && <button className="btn-primary sm" onClick={async () => {
+                        try { await api(`/production/${r.id}/complete`, { method: 'POST', body: JSON.stringify({}) }); refreshProd(); }
+                        catch (e) { alert(e.message); }
+                      }}>Complete</button>}
+                    </div>
+                  </div>
+                ))}
+                <div className="pay-block" style={{ marginTop: 14 }}>
+                  <div className="inv-head">
+                    <h3><Icon name="archive" size={14} /> Recipes (what goes into each product)</h3>
+                  </div>
+                  {recipeFor === null ? (
+                    <button className="btn-ghost sm" onClick={() => { setRecipeFor(''); setRecipeRows([]); }}><Icon name="plus" size={13} /> Edit a recipe</button>
+                  ) : (
+                    <div className="quick-form" style={{ flexWrap: 'wrap' }}>
+                      <select value={recipeFor} onChange={(e) => { setRecipeFor(e.target.value); setRecipeRows([]); }}>
+                        <option value="">Pick a finished product</option>
+                        {products.filter((p) => (p.type || 'finished') === 'finished').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                      {recipeRows.map((row, i) => (
+                        <div key={i} className="quick-form" style={{ width: '100%' }}>
+                          <select value={row.component_id} onChange={(e) => setRecipeRows(recipeRows.map((x, j) => j === i ? { ...x, component_id: e.target.value } : x))}>
+                            <option value="">Raw material</option>
+                            {(prodData?.raw_materials || []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                          </select>
+                          <input type="number" placeholder="Qty per unit" value={row.qty} onChange={(e) => setRecipeRows(recipeRows.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
+                          <button className="btn-ghost sm" onClick={() => setRecipeRows(recipeRows.filter((x, j) => j !== i))}>Remove</button>
+                        </div>
+                      ))}
+                      <button className="btn-ghost sm" onClick={() => setRecipeRows([...recipeRows, { component_id: '', qty: '' }])}>+ Add material</button>
+                      <button className="btn-primary sm" onClick={async () => {
+                        if (!recipeFor) { alert('Pick a product first.'); return; }
+                        const comps = recipeRows.filter((x) => x.component_id && Number(x.qty) > 0).map((x) => ({ component_id: Number(x.component_id), qty: Number(x.qty) }));
+                        await api(`/products/${recipeFor}/components`, { method: 'PUT', body: JSON.stringify({ components: comps }) });
+                        alert('Recipe saved.');
+                        setRecipeFor(null); setRecipeRows([]); refreshProd();
+                      }}><Icon name="check" size={13} /> Save recipe</button>
+                      <button className="btn-ghost sm" onClick={() => { setRecipeFor(null); setRecipeRows([]); }}>Cancel</button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         {view === 'pipeline' && (
           <div className="card">
             <div className="inv-head">
@@ -2285,13 +2399,18 @@ export default function App() {
                           <label className="inv-label">Product</label>
                           <select value={it.product_id} onChange={(e) => setOrderForm({ ...orderForm, items: orderForm.items.map((x, j) => j === i ? { ...x, product_id: e.target.value } : x) })}>
                             <option value="">Select product…</option>
-                            {products.map((p) => <option key={p.id} value={p.id}>{p.name}{p.category ? ' · ' + p.category : ''}{p.sku ? ' (' + p.sku + ')' : ''}, ₦{p.unit_price}</option>)}
+                            {products.map((p) => <option key={p.id} value={p.id}>{p.name}{p.category ? ' · ' + p.category : ''}{p.sku ? ' (' + p.sku + ')' : ''}, ₦{p.unit_price}{Number(p.stock) <= Number(p.low_stock_at) ? ' · LOW' : ''}</option>)}
                           </select>
                         </div>
                         <div className="inv-field" style={{ flex: '0 0 96px' }}>
                           <label className="inv-label">Quantity</label>
                           <input type="number" min="1" placeholder="Qty" value={it.qty} onChange={(e) => setOrderForm({ ...orderForm, items: orderForm.items.map((x, j) => j === i ? { ...x, qty: Number(e.target.value) } : x) })} />
                         </div>
+                        {(() => {
+                          const p = products.find((x) => String(x.id) === String(it.product_id));
+                          const over = p && Number(it.qty) > Number(p.stock);
+                          return over && <span className="chip low" style={{ marginLeft: 6 }}>Only {p.stock} in stock</span>;
+                        })()}
                         <button className="btn-ghost sm remove-line" onClick={() => setOrderForm({ ...orderForm, items: orderForm.items.filter((_, j) => j !== i) })}>Remove</button>
                       </div>
                     ))}
