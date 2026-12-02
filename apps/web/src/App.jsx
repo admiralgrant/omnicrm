@@ -1132,7 +1132,7 @@ export default function App() {
                         }}><Icon name="check" size={13} /> Generate today's report</button>
                       </div>
                     </div>
-                    <p className="muted" style={{ fontSize: 12 }}>One click at the end of the day: Zuri summarizes your conversations (customers, details), orders raised, payments received and commission earned. Week and month compile your daily reports.</p>
+                    <p className="muted" style={{ fontSize: 12 }}>One click at the end of the day: Zuri summarizes your conversations (customers, details), orders raised{me.id === 1 ? ', payments received and commission earned' : ' and payments received'}. Week and month compile your daily reports.</p>
                     {dayReport && (
                       <div className="card" style={{ background: 'var(--surface-2)', whiteSpace: 'pre-wrap' }}>
                         <b>Today's report</b>
@@ -1162,11 +1162,6 @@ export default function App() {
                     })}
                   </div>
                 )}
-                <div className="quick-actions">
-                  <button className="btn-primary" onClick={() => setView('customers')}>Open Customer Book →</button>
-                  <button className="btn-primary" onClick={() => setView('pipeline')}>Open Sales Pipeline →</button>
-                  <button className="btn-ghost" onClick={() => setView('inbox')}>Open WhatsApp Inbox →</button>
-                </div>
               </>
             )}
 
@@ -3315,7 +3310,7 @@ export default function App() {
                   {teamActivity.rows.map((r) => (
                     <div key={r.staff_id} className="inv-line" style={{ justifyContent: 'space-between' }}>
                       <span><b>{r.name}</b> · {r.interactions.length} conversation(s)</span>
-                      <span className="muted" style={{ fontSize: 11 }}>{r.orders.length} orders · ₦{Number(r.payment_total).toLocaleString()} paid · ₦{Number(r.commission).toLocaleString()} commission</span>
+                      <span className="muted" style={{ fontSize: 11 }}>{r.orders.length} orders · ₦{Number(r.payment_total).toLocaleString()} paid{me.id === 1 ? ` · ₦${Number(r.commission).toLocaleString()} commission` : ''}</span>
                     </div>
                   ))}
                 </div>
