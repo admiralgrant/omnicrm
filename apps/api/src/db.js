@@ -679,4 +679,50 @@ db.exec(`CREATE TABLE IF NOT EXISTS production_orders (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
 
+// ---- open build queue (2 Dec): alerts, chaser, scoring, ads, broadcast, storefront ----
+db.exec(`CREATE TABLE IF NOT EXISTS low_stock_alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  product_id INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'finished',    -- finished | raw_material
+  stock REAL NOT NULL,
+  threshold REAL NOT NULL,
+  ack INTEGER NOT NULL DEFAULT 0,
+  last_reminded TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+const invChase = db.prepare('PRAGMA table_info(invoices)').all().map((c) => c.name);
+if (!invChase.includes('chase_stage')) db.exec('ALTER TABLE invoices ADD COLUMN chase_stage TEXT');
+const cLead = db.prepare('PRAGMA table_info(contacts)').all().map((c) => c.name);
+if (!cLead.includes('lead_score')) db.exec('ALTER TABLE contacts ADD COLUMN lead_score INTEGER NOT NULL DEFAULT 0');
+db.exec(`CREATE TABLE IF NOT EXISTS ads_campaigns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  objective TEXT NOT NULL DEFAULT 'awareness',   -- awareness | leads | sales
+  platform TEXT NOT NULL DEFAULT 'meta',          -- meta | google
+  budget_ngn REAL NOT NULL DEFAULT 0,
+  fee_rate REAL NOT NULL DEFAULT 10,              -- % of ad spend
+  status TEXT NOT NULL DEFAULT 'draft',           -- draft | active | paused
+  spend_ngn REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS broadcast_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS broadcasts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  template_id INTEGER,
+  audience TEXT NOT NULL DEFAULT 'all',          -- all | segment
+  segment_tag TEXT,
+  status TEXT NOT NULL DEFAULT 'queued',         -- queued | sent | failed
+  sent_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+
 export default db;
