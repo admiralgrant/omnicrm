@@ -695,6 +695,17 @@ const invChase = db.prepare('PRAGMA table_info(invoices)').all().map((c) => c.na
 if (!invChase.includes('chase_stage')) db.exec('ALTER TABLE invoices ADD COLUMN chase_stage TEXT');
 const cLead = db.prepare('PRAGMA table_info(contacts)').all().map((c) => c.name);
 if (!cLead.includes('lead_score')) db.exec('ALTER TABLE contacts ADD COLUMN lead_score INTEGER NOT NULL DEFAULT 0');
+const actCols = db.prepare('PRAGMA table_info(activities)').all().map((c) => c.name);
+if (!actCols.includes('staff_id')) db.exec('ALTER TABLE activities ADD COLUMN staff_id INTEGER');
+db.exec(`CREATE TABLE IF NOT EXISTS staff_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  staff_id INTEGER NOT NULL,
+  period TEXT NOT NULL,               -- day | week | month
+  period_key TEXT NOT NULL,           -- '2026-12-02' | '2026-w49' | '2026-12'
+  summary TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
 db.exec(`CREATE TABLE IF NOT EXISTS ads_campaigns (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
