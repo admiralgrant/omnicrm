@@ -1,0 +1,15 @@
+{
+  "appId": "ng.zoriaaccess.crm",
+  "appName": "Zoria Access CRM",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#081C14",
+      "showSpinner": false
+    }
+  }
+}
