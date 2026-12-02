@@ -1792,6 +1792,8 @@ const tierFeatures = (userId) => {
   const { cfg } = tierOf(userId);
   const map = {};
   for (const s of ALL_SECTIONS) map[s] = cfg.features.includes(s);
+  // the platform's own admin account (owner org, id 1) always has everything unlocked
+  if (userId === 1) for (const s of ALL_SECTIONS) map[s] = true;
   return map;
 };
 const tierUsage = (userId) => ({
@@ -1801,6 +1803,7 @@ const tierUsage = (userId) => ({
 // production is a PAID ADD-ON: false for every tier by default, granted per org
 // by the super admin in the platform console (org custom feature switch)
 const productionOn = (userId) => {
+  if (userId === 1) return true; // the platform's own admin account has every feature
   const base = tierFeatures(userId);
   const custom = orgFeatures(userId) || {};
   return !!(custom.production ?? base.production ?? false);
@@ -2492,7 +2495,8 @@ const repDayFacts = (userId, staffId, date) => {
     .all(userId, 'interaction', staffId, `${day}%`);
   const orders = db.prepare('SELECT * FROM orders WHERE user_id = ? AND COALESCE(staff_id, 0) = ? AND created_at LIKE ?').all(userId, staffId, `${day}%`);
   const payments = db.prepare("SELECT * FROM contact_ledger WHERE user_id = ? AND source = 'payment' AND created_by = ? AND created_at LIKE ?").all(userId, name, `${day}%`);
-  const commRate = staff?.commission_rate || 0;
+  // commission is only surfaced for the platform's own admin account (owner org, id 1); customer orgs never see it
+  const commRate = userId === 1 ? (staff?.commission_rate || 0) : 0;
   const commBase = db.prepare(`SELECT COALESCE(SUM(i.ngn_total), 0) AS v FROM invoices i JOIN contacts c ON c.id = i.contact_id
     WHERE i.user_id = ? AND i.status = 'paid' AND i.paid_at LIKE ? AND c.staff_id = ?`).get(userId, `${day}%`, staffId).v;
   return {
@@ -2509,9 +2513,10 @@ const summarizeFacts = async (userId, facts) => {
   const prompt = facts.map((f) => {
     const conv = f.interactions.length ? `${f.interactions.length} conversations (${f.interactions.map((i) => `${i.channel} with ${i.customer}`).join('; ')})` : 'no conversations logged';
     const ord = f.orders.length ? `${f.orders.length} order(s) raised worth ₦${f.orders.reduce((s, o) => s + Number(o.total), 0).toLocaleString()}` : 'no orders raised';
-    return `${f.name}: ${conv}; ${ord}; payments received ₦${f.payment_total.toLocaleString()}; commission earned ₦${f.commission.toLocaleString()}`;
+    const comm = userId === 1 ? `; commission earned ₦${f.commission.toLocaleString()}` : '';
+    return `${f.name}: ${conv}; ${ord}; payments received ₦${f.payment_total.toLocaleString()}${comm}`;
   }).join('\n');
-  return await askLLM('You summarize a staff member\'s day in Zoria Access CRM. Produce a short, human report: number of conversations with customer names and what was discussed, orders raised, payments received, commission earned. No invented numbers beyond the facts given. Under 180 words.', prompt) || null;
+  return await askLLM('You summarize a staff member\'s day in Zoria Access CRM. Produce a short, human report: number of conversations with customer names and what was discussed, orders raised, payments received' + (userId === 1 ? ', commission earned' : '') + '. No invented numbers beyond the facts given. Under 180 words.', prompt) || null;
 };
 app.get('/reports/team-activity', { preHandler: requireAuth }, async (req) => {
   const date = String(req.query.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
@@ -2567,7 +2572,7 @@ app.get('/reports/ai-reports', { preHandler: requireAuth }, async (req) => {
 });
 const fallbackDaySummary = (facts) => {
   const f = facts;
-  return `${f.name} today: ${f.interactions.length} conversation(s) logged (${f.interactions.map((i) => `${i.channel} with ${i.customer}`).join('; ') || 'none'}); ${f.orders.length} order(s) raised worth ₦${f.orders.reduce((s, o) => s + Number(o.total), 0).toLocaleString()}; payments received ₦${f.payment_total.toLocaleString()}; commission earned ₦${f.commission.toLocaleString()}.`;
+  return `${f.name} today: ${f.interactions.length} conversation(s) logged (${f.interactions.map((i) => `${i.channel} with ${i.customer}`).join('; ') || 'none'}); ${f.orders.length} order(s) raised worth ₦${f.orders.reduce((s, o) => s + Number(o.total), 0).toLocaleString()}; payments received ₦${f.payment_total.toLocaleString()}.`;
 };
 
 // ---------- Speak-to-CRM: one-call quick sale (typed or voice) ----------
