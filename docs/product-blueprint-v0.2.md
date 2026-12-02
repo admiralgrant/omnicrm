@@ -1,6 +1,6 @@
 # Zoria Access CRM — The All-in-One Smart CRM for Every Business
 
-**Product Blueprint v0.3** · AI-powered, affordable digitalization for nano, micro, small, medium and enterprise businesses · Prepared for Grant Ojijieme (Zoria Access Limited) · Updated 1 Dec 2026 (v0.2 → v0.3: rebrand OmniCRM → Zoria Access CRM, mandatory email verification live via Resend, in-app Zuri agent, customer ledger, onboarding guides, CSV import/export, final tier pricing)
+**Product Blueprint v0.4** · AI-powered, affordable digitalization for nano, micro, small, medium and enterprise businesses · Prepared for Grant Ojijieme (Zoria Access Limited) · Updated 2 Dec 2026 (v0.3 → v0.4: manufacturing readiness — raw materials, active low-stock alerts, order-time stock guard, Production module as a gated paid add-on)
 
 ---
 
@@ -48,7 +48,8 @@ WhatsApp, Instagram DMs, Facebook Messenger, TikTok DMs and Email in ONE inbox. 
 - **Invoicing**: catalog-driven items with live line totals, optional VAT (7.5%), premium PDF invoices (brand header, logo, BILL TO card, banded items, HOW TO PAY bank block, "Powered by Zoria Access CRM"), payment links, receivables, payment receipts with images, idempotent mark-paid and webhook guards.
 - **Multi-currency**: USD/EUR/GBP invoices convert at live FX at creation; books stay naira; the 1.5% FX processing fee applies ONLY at payment time, never on the document.
 - **Orders**: sales orders with delivery confirmation and auto-invoice on approval.
-- **Inventory**: stock in/out ledger as single source of truth, auto-deduction at delivery or payment (double-fire guarded), daily AI digest at 8am Lagos under a dedicated "Inventory Updates" icon visible company-wide.
+- **Inventory**: stock in/out ledger as single source of truth, auto-deduction at delivery or payment (double-fire guarded), daily AI digest at 8am Lagos under a dedicated "Inventory Updates" icon visible company-wide. **Raw materials (v0.4):** every item is typed Finished or Raw Material (filter tabs in Inventory, "raw" chips), each with its own minimum level; **active low-stock alerts** fire the moment stock crosses below the minimum (bell notification, LOW chips on rows and in the order form); **order-time stock guard** blocks raising an order above what's on hand ("Only X in stock"), unless Production is active, in which case the shortage auto-plans a production run.
+- **Production module (v0.4, paid add-on):** recipes (bill of materials per finished product), production runs (planned → in progress → done), auto-planning from orders that exceed stock, completing a run deducts raw materials and adds finished goods. The module is VISIBLE to all tiers but BLOCKED by default; the super admin grants it per org in the platform console after the org pays the add-on fee.
 - **Expenses**: categorized, date-range reports (12-month cap), role-scoped visibility.
 - **Wallet**: virtual balance + full transaction ledger (licensing-safe: real money moves via Paystack/Flutterwave).
 
@@ -96,7 +97,7 @@ Enforced in-app: tier limits block contacts/staff beyond the cap with an upgrade
 
 *Superseded: v0.1 pricing (₦0/₦2,500/₦7,500/₦25,000) and v0.2's 3-tier ladder are retired.*
 
-Monetization extras: 1.5% FX processing fee at payment time, storefront sales commission, WhatsApp API message bundles, Ads Studio fee (% of ad spend, default 10%), partner/agency resale program.
+Monetization extras: 1.5% FX processing fee at payment time, storefront sales commission, WhatsApp API message bundles, Ads Studio fee (% of ad spend, default 10%), **Production module add-on (extra fee, granted per org by the super admin)**, partner/agency resale program.
 
 ## 6. The AI Layer — Where "Smart" Lives
 
@@ -132,7 +133,7 @@ We do not fight on features with the giants — we fight on access. The 39m MSME
 
 ## 10. Go-to-Market & Roadmap
 
-- **DONE:** CRM core, pipeline, customer ledger + partial payments, multi-channel inbox, support desk, invoicing (premium PDF, VAT, multi-currency), orders, inventory + digests, wallet, expenses, HR, team chat, Zuri hero bot + handoff + in-app agent, email verification (Resend) + inbound desk + signup emails sheet, onboarding guides, CSV import/export, platform console + demo links, tier system (final ladder), dark mode, rebrand to Zoria Access CRM, accounts sheet real-time sync.
+- **DONE:** CRM core, pipeline, customer ledger + partial payments, multi-channel inbox, support desk, invoicing (premium PDF, VAT, multi-currency), orders, inventory + raw materials + active low-stock alerts + order-time stock guard, production module (paid add-on, super-admin gated), wallet, expenses, HR, team chat, Zuri hero bot + handoff + in-app agent, email verification (Resend) + inbound desk + signup emails sheet, onboarding guides, CSV import/export, platform console + demo links, tier system (final ladder), dark mode, rebrand to Zoria Access CRM, accounts sheet real-time sync.
 - **M4 (Ads Studio Phase A):** campaign wizard, budget + % fee engine, Meta Ads connect, basic analytics, Paystack billing.
 - **M5 (Phase B–C):** Google Ads, ROI matching to CRM sales, WhatsApp ad reports, AI optimisation, iOS/Android wrappers.
 - **Also ahead:** Speak-to-CRM, broadcast with templates, mini storefront, lead scoring, forecasting, ask-your-data, permanent domain + Resend domain verification, business verification for live Meta/TikTok channels, Paystack live keys.
