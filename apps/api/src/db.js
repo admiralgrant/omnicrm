@@ -657,4 +657,26 @@ db.exec(`CREATE TABLE IF NOT EXISTS email_sync_queue (
   synced INTEGER NOT NULL DEFAULT 0
 )`);
 
+// ---- manufacturing: raw materials, recipes (BOM), production orders ----
+const pCols = db.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
+if (!pCols.includes('type')) db.exec("ALTER TABLE products ADD COLUMN type TEXT NOT NULL DEFAULT 'finished'");
+// type: finished | raw_material
+db.exec(`CREATE TABLE IF NOT EXISTS product_components (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL,          -- the finished product
+  component_id INTEGER NOT NULL,        -- a raw material (products row, type raw_material)
+  qty REAL NOT NULL DEFAULT 1
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS production_orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  product_id INTEGER NOT NULL,
+  qty REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'planned',   -- planned | in_progress | done
+  note TEXT,
+  order_id INTEGER,                         -- the sales order that triggered it, if any
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+
 export default db;
