@@ -296,8 +296,8 @@ app.post('/contacts/:id/interactions', { preHandler: requireAuth }, async (req, 
   const { type, note, followup_date, followup_time } = req.body || {};
   const kind = ['call', 'whatsapp', 'email', 'meeting'].includes(type) ? type : 'note';
   const body = `[${kind}]${note ? ` ${String(note).slice(0, 400)}` : ''}`;
-  db.prepare("INSERT INTO activities (user_id, contact_id, kind, channel, body) VALUES (?, ?, 'interaction', ?, ?)")
-    .run(req.user.id, c.id, kind, body);
+  db.prepare("INSERT INTO activities (user_id, contact_id, kind, channel, body, staff_id) VALUES (?, ?, 'interaction', ?, ?, ?)")
+    .run(req.user.id, c.id, kind, body, req.user.staff_id || 0);
   if (followup_date) {
     db.prepare('UPDATE contacts SET next_followup_date = ?, next_followup_time = ? WHERE id = ? AND user_id = ?')
       .run(followup_date, followup_time || null, c.id, req.user.id);
@@ -2467,6 +2467,108 @@ app.get('/reports/forecast', { preHandler: requireAuth }, async (req) => {
   const weighted = Math.round(Number(open) * 0.25);
   return { open_pipeline: Number(open), won_value: Number(won.v), forecast: weighted, conversion_pct: conversion, note: 'Forecast = 25% of open pipeline (conservative rule of thumb).' };
 });
+
+// ---------- customer timeline (interactions + conversations, newest first) ----------
+app.get('/contacts/:id/timeline', { preHandler: requireAuth }, async (req, reply) => {
+  const c = db.prepare('SELECT id FROM contacts WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!c) return reply.code(404).send({ error: 'Contact not found' });
+  const acts = db.prepare('SELECT * FROM activities WHERE user_id = ? AND contact_id = ? AND kind = ? ORDER BY id DESC LIMIT 60').all(req.user.id, c.id, 'interaction');
+  const msgs = db.prepare('SELECT * FROM messages WHERE user_id = ? AND contact_id = ? ORDER BY id DESC LIMIT 60').all(req.user.id, c.id);
+  const staffById = Object.fromEntries(db.prepare('SELECT id, name FROM staff WHERE user_id = ?').all(req.user.id).map((s) => [s.id, s.name]));
+  const rows = [
+    ...acts.map((a) => ({ type: 'interaction', channel: a.channel, body: a.body, created_at: a.created_at, by: staffById[a.staff_id] || (a.staff_id === 0 ? 'Owner' : null) })),
+    ...msgs.map((m) => ({ type: 'message', channel: 'inbox', body: m.body, created_at: m.created_at, by: m.direction === 'in' ? c.name || 'customer' : 'us' })),
+  ].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  return { rows };
+});
+
+// ---------- AI activity reports: my day / team day / week / month ----------
+const staffById = (userId) => Object.fromEntries(db.prepare('SELECT id, name, department, commission_rate FROM staff WHERE user_id = ?').all(userId).map((s) => [s.id, s]));
+const repDayFacts = (userId, staffId, date) => {
+  const day = date.slice(0, 10);
+  const staff = staffId ? db.prepare('SELECT * FROM staff WHERE id = ? AND user_id = ?').get(staffId, userId) : null;
+  const name = staffId === 0 ? 'Owner' : staff?.name || 'Unknown';
+  const interactions = db.prepare('SELECT a.*, c.name AS customer_name FROM activities a JOIN contacts c ON c.id = a.contact_id WHERE a.user_id = ? AND a.kind = ? AND a.staff_id = ? AND a.created_at LIKE ? ORDER BY a.id ASC')
+    .all(userId, 'interaction', staffId, `${day}%`);
+  const orders = db.prepare('SELECT * FROM orders WHERE user_id = ? AND COALESCE(staff_id, 0) = ? AND created_at LIKE ?').all(userId, staffId, `${day}%`);
+  const payments = db.prepare("SELECT * FROM contact_ledger WHERE user_id = ? AND source = 'payment' AND created_by = ? AND created_at LIKE ?").all(userId, name, `${day}%`);
+  const commRate = staff?.commission_rate || 0;
+  const commBase = db.prepare(`SELECT COALESCE(SUM(i.ngn_total), 0) AS v FROM invoices i JOIN contacts c ON c.id = i.contact_id
+    WHERE i.user_id = ? AND i.status = 'paid' AND i.paid_at LIKE ? AND c.staff_id = ?`).get(userId, `${day}%`, staffId).v;
+  return {
+    name,
+    interactions: interactions.map((a) => ({ channel: a.channel, customer: a.customer_name, note: String(a.body || '').replace(/^\[[a-z]+\]\s?/, '').slice(0, 120) })),
+    customers: [...new Set(interactions.map((a) => a.customer_name).filter(Boolean))],
+    orders: orders.map((o) => ({ id: o.id, total: o.total_ngn, status: o.status })),
+    payments: payments.map((p) => ({ customer: p.created_by === name ? p.note : p.note, amount: p.amount_ngn })),
+    payment_total: payments.reduce((s, p) => s + Number(p.amount_ngn), 0),
+    commission: Math.round(Number(commBase) * (commRate / 100)),
+  };
+};
+const summarizeFacts = async (userId, facts) => {
+  const prompt = facts.map((f) => {
+    const conv = f.interactions.length ? `${f.interactions.length} conversations (${f.interactions.map((i) => `${i.channel} with ${i.customer}`).join('; ')})` : 'no conversations logged';
+    const ord = f.orders.length ? `${f.orders.length} order(s) raised worth ₦${f.orders.reduce((s, o) => s + Number(o.total), 0).toLocaleString()}` : 'no orders raised';
+    return `${f.name}: ${conv}; ${ord}; payments received ₦${f.payment_total.toLocaleString()}; commission earned ₦${f.commission.toLocaleString()}`;
+  }).join('\n');
+  return await askLLM('You summarize a staff member\'s day in Zoria Access CRM. Produce a short, human report: number of conversations with customer names and what was discussed, orders raised, payments received, commission earned. No invented numbers beyond the facts given. Under 180 words.', prompt) || null;
+};
+app.get('/reports/team-activity', { preHandler: requireAuth }, async (req) => {
+  const date = String(req.query.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const rows = db.prepare('SELECT id FROM staff WHERE user_id = ?').all(req.user.id);
+  const everyone = [{ id: 0 }, ...rows];
+  return { date, rows: everyone.map((s) => ({ staff_id: s.id, ...repDayFacts(req.user.id, s.id, date) })) };
+});
+app.post('/reports/ai-day', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  const date = String(req.body?.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const me = req.user.staff_id || 0;
+  const facts = repDayFacts(req.user.id, me, date);
+  if (facts.interactions.length === 0 && facts.orders.length === 0 && facts.payments.length === 0) {
+    return { ok: true, empty: true, note: 'No interactions, orders or payments logged for this day yet.' };
+  }
+  const summary = await summarizeFacts(req.user.id, [facts]) || fallbackDaySummary(facts);
+  db.prepare("DELETE FROM staff_reports WHERE user_id = ? AND staff_id = ? AND period = 'day' AND period_key = ?").run(req.user.id, me, date);
+  db.prepare("INSERT INTO staff_reports (user_id, staff_id, period, period_key, summary) VALUES (?, ?, 'day', ?, ?)").run(req.user.id, me, date, summary);
+  return { ok: true, summary, facts };
+});
+app.post('/reports/ai-team-day', { preHandler: requireAuth }, async (req, reply) => {
+  if (!isOps(req.user)) return reply.code(403).send({ error: 'Only admin, HR or accounts can generate the team report' });
+  const date = String(req.body?.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const rows = db.prepare('SELECT id FROM staff WHERE user_id = ?').all(req.user.id);
+  const facts = [{ id: 0 }, ...rows].map((s) => ({ staff_id: s.id, ...repDayFacts(req.user.id, s.id, date) }))
+    .filter((f) => f.interactions.length || f.orders.length || f.payments.length);
+  if (!facts.length) return { ok: true, empty: true, note: 'No team activity logged for this day yet.' };
+  const summary = await summarizeFacts(req.user.id, facts) || facts.map((f) => `${f.name}: ${f.interactions.length} conversations, ${f.orders.length} orders, ₦${f.payment_total.toLocaleString()} payments, ₦${f.commission.toLocaleString()} commission`).join('\n');
+  db.prepare("DELETE FROM staff_reports WHERE user_id = ? AND staff_id = 0 AND period = 'day' AND period_key = ?").run(req.user.id, date);
+  db.prepare("INSERT INTO staff_reports (user_id, staff_id, period, period_key, summary) VALUES (?, 0, 'day', ?, ?)").run(req.user.id, date, summary);
+  return { ok: true, summary, facts: facts.map((f) => ({ staff_id: f.staff_id, name: f.name, conversations: f.interactions.length, orders: f.orders.length, payments: f.payment_total, commission: f.commission })) };
+});
+app.post('/reports/ai-period', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  const period = req.body?.period === 'month' ? 'month' : 'week';
+  const now = new Date();
+  const key = period === 'month' ? now.toISOString().slice(0, 7) : `${now.getFullYear()}-w${Math.ceil(((now - new Date(now.getFullYear(), 0, 1)) / 864e5 + now.getDay() + 1) / 7)}`;
+  const me = req.user.staff_id || 0;
+  const days = db.prepare("SELECT * FROM staff_reports WHERE user_id = ? AND staff_id = ? AND period = 'day' AND period_key LIKE ? ORDER BY period_key ASC").all(req.user.id, me, `${key.slice(0, period === 'month' ? 7 : 4)}%`);
+  if (!days.length) return { ok: true, empty: true, note: 'No daily reports saved in this period yet. Generate a day report first.' };
+  const prompt = days.map((d) => `${d.period_key}: ${d.summary}`).join('\n');
+  const summary = await askLLM('You compile a staff member\'s weekly/monthly report in Zoria Access CRM from their daily summaries. Group by week, highlight totals, trends, and best customers. No invented numbers. Under 220 words.', prompt) || days.map((d) => `${d.period_key}: ${d.summary}`).join('\n');
+  db.prepare("DELETE FROM staff_reports WHERE user_id = ? AND staff_id = ? AND period = ? AND period_key = ?").run(req.user.id, me, period, key);
+  db.prepare('INSERT INTO staff_reports (user_id, staff_id, period, period_key, summary) VALUES (?, ?, ?, ?, ?)').run(req.user.id, me, period, key, summary);
+  return { ok: true, period, key, summary };
+});
+app.get('/reports/ai-reports', { preHandler: requireAuth }, async (req) => {
+  const me = req.user.staff_id || 0;
+  const own = isOps(req.user) ? '' : 'AND staff_id = ' + me;
+  const rows = db.prepare(`SELECT * FROM staff_reports WHERE user_id = ? ${own} ORDER BY id DESC LIMIT 40`).all(req.user.id);
+  const by = staffById(req.user.id);
+  return { reports: rows.map((r) => ({ ...r, staff_name: r.staff_id === 0 ? 'Team (owner)' : (by[r.staff_id]?.name || 'Staff') })) };
+});
+const fallbackDaySummary = (facts) => {
+  const f = facts;
+  return `${f.name} today: ${f.interactions.length} conversation(s) logged (${f.interactions.map((i) => `${i.channel} with ${i.customer}`).join('; ') || 'none'}); ${f.orders.length} order(s) raised worth ₦${f.orders.reduce((s, o) => s + Number(o.total), 0).toLocaleString()}; payments received ₦${f.payment_total.toLocaleString()}; commission earned ₦${f.commission.toLocaleString()}.`;
+};
 
 // ---------- Speak-to-CRM: one-call quick sale (typed or voice) ----------
 app.post('/quick-sale', { preHandler: requireAuth }, async (req, reply) => {
