@@ -2131,19 +2131,53 @@ export default function App() {
                   ))}
                 </div>
                 {(pipeline.stages.find((s) => s.stage === pipeStage)?.contacts || []).map((c) => (
-                  <div key={c.id} className="inv-row">
-                    <div className="thread-ava">{(c.company || c.name || '?')[0]}</div>
-                    <div className="thread-info">
-                      <b>{c.company || c.name}</b>
-                      <span>{c.phone} · {c.tags}</span>
-                    </div>
-                    <div className="inv-right">
-                      {c.deal_value_ngn > 0 && <div className="amt">{fmt(c.deal_value_ngn)}</div>}
-                      <div className="quick-actions">
-                        {pipeStage !== 'lead' && <button className="btn-ghost sm" onClick={() => moveStage(c, -1)}>◂</button>}
-                        {pipeStage !== 'lost' && pipeStage !== 'won' && <button className="btn-primary sm" onClick={() => moveStage(c, 1)}>Advance ▸</button>}
+                  <div key={c.id}>
+                    <div className="inv-row">
+                      <div className="thread-ava">{(c.company || c.name || '?')[0]}</div>
+                      <div className="thread-info">
+                        <b>{c.company || c.name}</b>
+                        <span>{c.phone} · {c.tags}{c.next_followup_date ? ` · next: ${c.next_followup_date}${c.next_followup_time ? ' ' + c.next_followup_time : ''}` : ''}</span>
+                      </div>
+                      <div className="inv-right">
+                        {c.deal_value_ngn > 0 && <div className="amt">{fmt(c.deal_value_ngn)}</div>}
+                        <div className="quick-actions">
+                          {!isGuest && <button className="btn-ghost sm" onClick={() => setLogForm({ contact_id: c.id, type: 'call', note: '', followup_date: '', followup_time: '', date: new Date().toISOString().slice(0, 10), time: '' })}><Icon name="phone" size={13} /> Log</button>}
+                          {pipeStage !== 'lead' && <button className="btn-ghost sm" onClick={() => moveStage(c, -1)}>◂</button>}
+                          {pipeStage !== 'lost' && pipeStage !== 'won' && <button className="btn-primary sm" onClick={() => moveStage(c, 1)}>Advance ▸</button>}
+                        </div>
                       </div>
                     </div>
+                    {logForm?.contact_id === c.id && (
+                      <div className="card" style={{ marginBottom: 10, background: 'var(--surface-2)' }}>
+                        <div className="inv-head">
+                          <h3><Icon name="phone" size={14} /> Log Interaction · {c.company || c.name}</h3>
+                          <button className="btn-ghost sm" onClick={() => setLogForm(null)}>✕</button>
+                        </div>
+                        <div className="quick-form" style={{ flexWrap: 'wrap' }}>
+                          <div className="inv-field"><label className="inv-label">Date *</label><input type="date" value={logForm.date} onChange={(e) => setLogForm({ ...logForm, date: e.target.value })} /></div>
+                          <div className="inv-field"><label className="inv-label">Time</label><input type="time" value={logForm.time} onChange={(e) => setLogForm({ ...logForm, time: e.target.value })} /></div>
+                          <div className="inv-field"><label className="inv-label">Type</label>
+                            <select value={logForm.type} onChange={(e) => setLogForm({ ...logForm, type: e.target.value })}>
+                              <option value="call">Call</option>
+                              <option value="whatsapp">WhatsApp</option>
+                              <option value="email">Email</option>
+                              <option value="meeting">Meeting</option>
+                            </select>
+                          </div>
+                          <div className="inv-field" style={{ flex: '1 1 100%' }}><label className="inv-label">Notes</label><input placeholder="What was discussed..." value={logForm.note} onChange={(e) => setLogForm({ ...logForm, note: e.target.value })} /></div>
+                          <div className="inv-field"><label className="inv-label">Follow-up Date</label><input type="date" value={logForm.followup_date} onChange={(e) => setLogForm({ ...logForm, followup_date: e.target.value })} /></div>
+                          <div className="inv-field"><label className="inv-label">Follow-up Time</label><input type="time" value={logForm.followup_time} onChange={(e) => setLogForm({ ...logForm, followup_time: e.target.value })} /></div>
+                          <button className="btn-primary sm" onClick={async () => {
+                            const stamp = `${logForm.date || ''}${logForm.time ? ' ' + logForm.time : ''}`;
+                            await api(`/contacts/${c.id}/interactions`, { method: 'POST', body: JSON.stringify({ type: logForm.type, note: (stamp ? `(${stamp}) ` : '') + (logForm.note || ''), followup_date: logForm.followup_date || null, followup_time: logForm.followup_time || null }) });
+                            setLogForm(null);
+                            try { const p2 = await api('/pipeline'); setPipeline(p2); } catch { /* n/a */ }
+                            try { setFollowups((await api('/ai/followups')).followups); } catch { /* n/a */ }
+                          }}><Icon name="check" size={13} /> Save</button>
+                          <button className="btn-ghost sm" onClick={() => setLogForm(null)}>Cancel</button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
                 {(pipeline.stages.find((s) => s.stage === pipeStage)?.count || 0) === 0 && (
