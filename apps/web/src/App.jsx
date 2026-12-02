@@ -83,6 +83,12 @@ export default function App() {
   const [bcForm, setBcForm] = useState(null); // {name, body}
   const [bcSendForm, setBcSendForm] = useState(null); // {template_id, audience, segment_tag}
   const [broadcasts, setBroadcasts] = useState([]);
+  const [timelineFor, setTimelineFor] = useState(null); // {contact, rows} conversation panel in pipeline
+  const [dayReport, setDayReport] = useState(null); // {summary, note, empty}
+  const [periodReport, setPeriodReport] = useState(null); // {period, key, summary}
+  const [savedReports, setSavedReports] = useState([]);
+  const [teamActivity, setTeamActivity] = useState(null); // {date, rows}
+  const [teamReport, setTeamReport] = useState(null); // {summary}
   const refreshAlerts = async () => { try { setAlerts((await api('/low-stock-alerts')).alerts || []); } catch { setAlerts([]); } };
   const [interactions, setInteractions] = useState([]); // contact activity log
   const [importOpen, setImportOpen] = useState(false);
@@ -362,6 +368,12 @@ export default function App() {
       (async () => {
         try { setBcTemplates((await api('/broadcast-templates')).templates || []); } catch { setBcTemplates([]); }
         try { setBroadcasts((await api('/broadcasts')).broadcasts || []); } catch { setBroadcasts([]); }
+      })();
+    }
+    if (token && view === 'reports') {
+      (async () => {
+        try { setSavedReports((await api('/reports/ai-reports')).reports || []); } catch { setSavedReports([]); }
+        try { setTeamActivity(await api('/reports/team-activity')); } catch { setTeamActivity(null); }
       })();
     }
   }, [view, token]);
@@ -1096,6 +1108,43 @@ export default function App() {
                       </div>
                     )}
                     <p className="muted" style={{ fontSize: 12 }}>Speak or type a sale: "5 Emulsion Paint for Chidi Okafor". Zuri logs the customer, product and quantity as an approved order instantly.</p>
+                  </div>
+                )}
+                {!isGuest && (
+                  <div className="card">
+                    <div className="inv-head">
+                      <h3><Icon name="sparkles" size={14} /> My Day Report (AI)</h3>
+                      <div className="quick-actions">
+                        <button className="btn-ghost sm" onClick={async () => {
+                          const d = await api('/reports/ai-period', { method: 'POST', body: JSON.stringify({ period: 'week' }) });
+                          if (d.empty) { alert(d.note); return; }
+                          setPeriodReport(d);
+                        }}>Week summary</button>
+                        <button className="btn-ghost sm" onClick={async () => {
+                          const d = await api('/reports/ai-period', { method: 'POST', body: JSON.stringify({ period: 'month' }) });
+                          if (d.empty) { alert(d.note); return; }
+                          setPeriodReport(d);
+                        }}>Month summary</button>
+                        <button className="btn-primary sm" onClick={async () => {
+                          const d = await api('/reports/ai-day', { method: 'POST', body: JSON.stringify({}) });
+                          if (d.empty) { alert(d.note); return; }
+                          setDayReport(d);
+                        }}><Icon name="check" size={13} /> Generate today's report</button>
+                      </div>
+                    </div>
+                    <p className="muted" style={{ fontSize: 12 }}>One click at the end of the day: Zuri summarizes your conversations (customers, details), orders raised, payments received and commission earned. Week and month compile your daily reports.</p>
+                    {dayReport && (
+                      <div className="card" style={{ background: 'var(--surface-2)', whiteSpace: 'pre-wrap' }}>
+                        <b>Today's report</b>
+                        <div style={{ fontSize: 13 }}>{dayReport.summary}</div>
+                      </div>
+                    )}
+                    {periodReport && (
+                      <div className="card" style={{ background: 'var(--surface-2)', whiteSpace: 'pre-wrap', marginTop: 8 }}>
+                        <b>{periodReport.period === 'week' ? 'Week' : 'Month'} report ({periodReport.key})</b>
+                        <div style={{ fontSize: 13 }}>{periodReport.summary}</div>
+                      </div>
+                    )}
                   </div>
                 )}
                 {followups.length > 0 && (
@@ -2135,7 +2184,10 @@ export default function App() {
                     <div className="inv-row">
                       <div className="thread-ava">{(c.company || c.name || '?')[0]}</div>
                       <div className="thread-info">
-                        <b>{c.company || c.name}</b>
+                        <b style={{ cursor: 'pointer' }} onClick={async () => {
+                          if (timelineFor?.contact?.id === c.id) { setTimelineFor(null); return; }
+                          try { setTimelineFor({ contact: c, rows: (await api(`/contacts/${c.id}/timeline`)).rows }); } catch { setTimelineFor({ contact: c, rows: [] }); }
+                        }}>{c.company || c.name} <span className="muted" style={{ fontSize: 11 }}>▼ history</span></b>
                         <span>{c.phone} · {c.tags}{c.next_followup_date ? ` · next: ${c.next_followup_date}${c.next_followup_time ? ' ' + c.next_followup_time : ''}` : ''}</span>
                       </div>
                       <div className="inv-right">
@@ -2147,6 +2199,23 @@ export default function App() {
                         </div>
                       </div>
                     </div>
+                    {timelineFor?.contact?.id === c.id && (
+                      <div className="card" style={{ marginBottom: 10, background: 'var(--surface-2)' }}>
+                        <div className="inv-head">
+                          <h3><Icon name="chat" size={14} /> Conversation · {c.company || c.name}</h3>
+                          <button className="btn-ghost sm" onClick={() => setTimelineFor(null)}>✕</button>
+                        </div>
+                        {timelineFor.rows.length === 0 && <p className="muted">No interactions or messages yet. Use Log to record the first one.</p>}
+                        {timelineFor.rows.map((r, i) => (
+                          <div key={i} className="ledger-row">
+                            <div className="thread-info">
+                              <b>{r.type === 'message' ? (r.by === 'us' ? '📤 Outbound message' : '📥 Inbound message') : r.channel === 'call' ? '📞 Call' : r.channel === 'whatsapp' ? '💬 WhatsApp' : r.channel === 'email' ? '✉️ Email' : '🤝 Meeting'}</b>
+                              <span>{String(r.created_at || '').slice(0, 16)}{r.by ? ` · ${r.by}` : ''} · {String(r.body || '').replace(/^\[[a-z]+\]\s?/, '').slice(0, 180)}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {logForm?.contact_id === c.id && (
                       <div className="card" style={{ marginBottom: 10, background: 'var(--surface-2)' }}>
                         <div className="inv-head">
@@ -3231,6 +3300,46 @@ export default function App() {
         {view === 'reports' && (
           <div className="card">
             <h3><Icon name="chart" size={14} /> AI Activity Report</h3>
+            <div className="card" style={{ background: 'var(--surface-2)', marginBottom: 12 }}>
+              <div className="inv-head">
+                <h3><Icon name="users" size={14} /> Team activity & staff reports</h3>
+                <button className="btn-primary sm" onClick={async () => {
+                  const d = await api('/reports/ai-team-day', { method: 'POST', body: JSON.stringify({}) });
+                  if (d.empty) { alert(d.note); return; }
+                  setTeamReport(d);
+                }}><Icon name="sparkles" size={13} /> AI team summary for today</button>
+              </div>
+              {teamActivity && (
+                <div style={{ marginBottom: 8 }}>
+                  <div className="muted" style={{ fontSize: 12 }}>Activity for {teamActivity.date}: conversations, orders, payments and commission per staff member.</div>
+                  {teamActivity.rows.map((r) => (
+                    <div key={r.staff_id} className="inv-line" style={{ justifyContent: 'space-between' }}>
+                      <span><b>{r.name}</b> · {r.interactions.length} conversation(s)</span>
+                      <span className="muted" style={{ fontSize: 11 }}>{r.orders.length} orders · ₦{Number(r.payment_total).toLocaleString()} paid · ₦{Number(r.commission).toLocaleString()} commission</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {teamReport && (
+                <div className="card" style={{ background: 'var(--surface-2)', whiteSpace: 'pre-wrap' }}>
+                  <b>Team report</b>
+                  <div style={{ fontSize: 13 }}>{teamReport.summary}</div>
+                </div>
+              )}
+              {savedReports.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <b>Saved AI reports</b>
+                  {savedReports.slice(0, 8).map((r) => (
+                    <div key={r.id} className="ledger-row">
+                      <div className="thread-info">
+                        <b>{r.staff_name} · {r.period} ({r.period_key})</b>
+                        <span style={{ whiteSpace: 'pre-wrap', fontSize: 12.5 }}>{String(r.summary).slice(0, 240)}{String(r.summary).length > 240 ? '…' : ''}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="dept-pills">
               {[['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['biannual', 'Biannual'], ['year', 'Year-end']].map(([k, label]) => (
                 <button key={k} className={`pill ${reportPeriod === k ? 'active' : ''}`} onClick={() => { setReportPeriod(k); setReport(null); }}>
