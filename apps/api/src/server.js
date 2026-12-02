@@ -819,6 +819,7 @@ app.post('/products', { preHandler: requireAuth }, async (req, reply) => {
   if (!name) return reply.code(400).send({ error: 'Product name is required' });
   const info = db.prepare('INSERT INTO products (user_id, name, sku, category, stock, low_stock_at, unit_cost, unit_price, type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(req.user.id, name, sku || null, category || 'General', Number(stock) || 0, Number(low_stock_at) || 5, Number(unit_cost) || 0, Number(unit_price) || 0, type === 'raw_material' ? 'raw_material' : 'finished');
+  checkLowStock(req.user.id, db.prepare('SELECT * FROM products WHERE id = ?').get(info.lastInsertRowid));
   return { product: db.prepare('SELECT * FROM products WHERE id = ?').get(info.lastInsertRowid) };
 });
 
@@ -834,6 +835,7 @@ app.put('/products/:id', { preHandler: requireAuth }, async (req, reply) => {
   }
   db.prepare('UPDATE products SET name = ?, sku = ?, category = ?, stock = ?, low_stock_at = ?, unit_cost = ?, unit_price = ?, type = ? WHERE id = ? AND user_id = ?')
     .run(name ?? existing.name, sku ?? existing.sku, category ?? existing.category, Number(stock ?? existing.stock), Number(low_stock_at ?? existing.low_stock_at), Number(unit_cost ?? existing.unit_cost), Number(unit_price ?? existing.unit_price), type ?? existing.type, req.params.id, req.user.id);
+  checkLowStock(req.user.id, db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id));
   return { product: db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id) };
 });
 
@@ -1769,7 +1771,7 @@ const TIERS = {
     price: '₦39,999/mo',
     staff_cap: 10,
     contact_cap: 5000,
-    features: ['dashboard', 'customers', 'inbox', 'invoices', 'orders', 'followups', 'feedback', 'reports', 'pipeline', 'mail', 'inventory', 'product', 'expenses', 'wallet', 'chat', 'sales', 'support', 'profile', 'settings'],
+    features: ['dashboard', 'customers', 'inbox', 'invoices', 'orders', 'followups', 'feedback', 'reports', 'pipeline', 'mail', 'inventory', 'product', 'expenses', 'wallet', 'chat', 'ads', 'sales', 'support', 'profile', 'settings'],
     channels: ['whatsapp', 'instagram', 'messenger', 'tiktok', 'email'],
   },
   scale: {
@@ -2233,8 +2235,8 @@ const stockMove = (userId, productId, direction, qty, reason, refType, refId, no
   const after = db.prepare('SELECT stock FROM products WHERE id = ?').get(productId)?.stock ?? null;
   // active low-stock alert: fire the moment stock crosses below the minimum
   if (before && after !== null && after <= before.low_stock_at && before.stock > before.low_stock_at) {
-    db.prepare('INSERT INTO notifications (user_id, staff_id, kind, message) VALUES (?, NULL, ?, ?)')
-      .run(userId, 'stock_update', `Low stock: ${before.name} down to ${after} (minimum ${before.low_stock_at}).`);
+    const kind = (before.type === 'raw_material') ? 'raw_material' : 'finished';
+    fireLowStockAlert(userId, { ...before, stock: after }, kind);
   }
   return after;
 };
@@ -2346,6 +2348,328 @@ app.get('/stock/movements', { preHandler: requireAuth }, async (req) => {
     ORDER BY m.id DESC LIMIT 200`).all(req.user.id, since, ...(dir ? [dir] : []));
   return { rows };
 });
+
+// ============ 2 Dec build wave: escalating alerts, invoice chaser, lead scoring, Monday digest, ads, broadcast, storefront ============
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+// post a Zuri message into a department team-chat channel (creates the channel if missing)
+const zuriPostChannel = (userId, dept, body) => {
+  try {
+    let conv = db.prepare('SELECT * FROM conversations WHERE user_id = ? AND kind = ? AND dept = ?').get(userId, 'group', dept);
+    if (!conv) {
+      const title = dept === 'sales' ? '# Sales' : dept === 'inventory' ? '# Inventory' : `# ${dept[0].toUpperCase() + dept.slice(1)}`;
+      const info = db.prepare('INSERT INTO conversations (user_id, kind, title, dept) VALUES (?, ?, ?, ?)').run(userId, 'group', title, dept);
+      conv = { id: info.lastInsertRowid };
+    }
+    db.prepare('INSERT INTO conversation_messages (conversation_id, sender_staff_id, body, groups_json) VALUES (?, NULL, ?, ?)')
+      .run(conv.id, body, JSON.stringify([dept]));
+  } catch (e) { console.error('zuriPostChannel', e.message); }
+};
+
+// fire a low-stock alert: channel post + dept staff notifications + owner, and register the escalation row
+const fireLowStockAlert = (userId, prod, kind) => {
+  try {
+    const dup = db.prepare('SELECT id FROM low_stock_alerts WHERE user_id = ? AND product_id = ? AND ack = 0').get(userId, prod.id);
+    if (dup) return Number(dup.id);
+    const info = db.prepare('INSERT INTO low_stock_alerts (user_id, product_id, kind, stock, threshold) VALUES (?, ?, ?, ?, ?)')
+      .run(userId, prod.id, kind, prod.stock, prod.low_stock_at);
+    const alertId = Number(info.lastInsertRowid);
+    const channel = kind === 'raw_material' ? 'inventory' : 'sales';
+    const unit = kind === 'raw_material' ? 'raw material' : 'product';
+    const msg = `🚨 ZURI ALERT #${alertId}: ${prod.name} (${unit}) is at ${prod.stock}, below the minimum of ${prod.low_stock_at}. Please restock or acknowledge.`;
+    zuriPostChannel(userId, channel, msg);
+    const staffs = db.prepare('SELECT id FROM staff WHERE user_id = ? AND department = ?').all(userId, channel);
+    for (const s of staffs) notify(userId, s.id, 'stock_alert', msg, { view: 'inventory' });
+    notify(userId, null, 'stock_alert', msg, { view: 'inventory' }); // owner + org-wide bell
+    return alertId;
+  } catch (e) { console.error('fireLowStockAlert', e.message); return null; }
+};
+
+// re-evaluate a product against its minimum (used when the minimum is raised or the item is created below minimum)
+const checkLowStock = (userId, prod) => {
+  try {
+    if (Number(prod.stock) <= Number(prod.low_stock_at)) {
+      fireLowStockAlert(userId, prod, (prod.type === 'raw_material') ? 'raw_material' : 'finished');
+    }
+  } catch (e) { console.error('checkLowStock', e.message); }
+};
+
+app.get('/low-stock-alerts', { preHandler: requireAuth }, async (req) => {
+  const rows = db.prepare(`SELECT a.*, p.name AS product_name FROM low_stock_alerts a JOIN products p ON p.id = a.product_id
+    WHERE a.user_id = ? ORDER BY a.ack ASC, a.id DESC LIMIT 50`).all(req.user.id);
+  return { alerts: rows };
+});
+
+app.post('/low-stock-alerts/:id/ack', { preHandler: requireAuth }, async (req, reply) => {
+  const a = db.prepare('SELECT * FROM low_stock_alerts WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!a) return reply.code(404).send({ error: 'Alert not found' });
+  const who = req.user.staff_name || req.user.name || 'a staff member';
+  db.prepare('UPDATE low_stock_alerts SET ack = 1 WHERE id = ?').run(a.id);
+  db.prepare('UPDATE low_stock_alerts SET ack = 1 WHERE user_id = ? AND product_id = ? AND ack = 0').run(req.user.id, a.product_id);
+  zuriPostChannel(req.user.id, a.kind === 'raw_material' ? 'inventory' : 'sales', `✅ Low-stock alert #${a.id} acknowledged by ${who}. Reminders stopped.`);
+  return { ok: true };
+});
+
+// ---------- invoice chaser: escalating reminders (pre-due, due, overdue) ----------
+const CHASER_STAGES = [
+  { key: 'due_soon',  offsetDays: -3, label: 'Due in 3 days' },
+  { key: 'due_today', offsetDays: 0,  label: 'Due today' },
+  { key: 'overdue_3', offsetDays: 3,  label: '3 days overdue' },
+  { key: 'overdue_7', offsetDays: 7,  label: '7 days overdue' },
+];
+const sendChaser = (userId, inv) => {
+  const daysLeft = Math.floor((new Date(inv.due_date + 'T23:59:59').getTime() - Date.now()) / 864e5);
+  const stage = daysLeft <= -7 ? CHASER_STAGES[3] : daysLeft <= -3 ? CHASER_STAGES[2] : daysLeft <= 0 ? CHASER_STAGES[1] : daysLeft <= 3 ? CHASER_STAGES[0] : null;
+  if (!stage || inv.chase_stage === stage.key) return null;
+  const contact = db.prepare('SELECT * FROM contacts WHERE id = ?').get(inv.contact_id);
+  const custName = contact ? contact.name : 'there';
+  const body = `Hello ${custName}, gentle reminder: your invoice ${inv.invoice_no} for ₦${Number(inv.total).toLocaleString()} is ${stage.label.toLowerCase()}${inv.due_date ? ` (due ${inv.due_date})` : ''}. If you have already paid, kindly ignore this. Thank you.`;
+  db.prepare('UPDATE invoices SET chase_stage = ? WHERE id = ?').run(stage.key, inv.id);
+  const acct = db.prepare('SELECT id FROM staff WHERE user_id = ? AND department = ?').all(userId, 'account');
+  for (const s of acct) notify(userId, s.id, 'chaser', `🧾 ${inv.invoice_no}: ${stage.label} reminder sent to ${custName}.`, { view: 'invoices' });
+  if (contact && contact.email) sendEmail(contact.email, `Invoice reminder: ${inv.invoice_no}`, body).catch(() => {});
+  return { stage: stage.key, body };
+};
+app.post('/invoices/:id/chase', { preHandler: requireAuth }, async (req, reply) => {
+  const inv = db.prepare('SELECT * FROM invoices WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!inv) return reply.code(404).send({ error: 'Invoice not found' });
+  if (inv.status === 'paid' || inv.status === 'draft') return reply.code(400).send({ error: 'Only sent or overdue invoices can be chased' });
+  const out = sendChaser(req.user.id, inv);
+  if (!out) return { ok: true, note: 'No new chaser stage due yet' };
+  return { ok: true, ...out };
+});
+
+// ---------- lead scoring + forecasting ----------
+const scoreContact = (c) => {
+  let score = 0;
+  if (c.phone) score += 2;
+  if (c.email) score += 2;
+  if (c.company) score += 1;
+  if (c.tags && /hot|urgent|vip|priority/i.test(c.tags)) score += 3;
+  if (c.next_followup_time) score += 2;
+  if (c.source) score += 1;
+  if (c.address) score += 1;
+  return score;
+};
+const band = (score) => (score >= 7 ? 'Hot' : score >= 4 ? 'Warm' : 'Cold');
+app.get('/leads/summary', { preHandler: requireAuth }, async (req) => {
+  const all = db.prepare('SELECT * FROM contacts WHERE user_id = ?').all(req.user.id).map((c) => ({ ...c, lead_score: scoreContact(c) }));
+  const hot = all.filter((c) => band(c.lead_score) === 'Hot');
+  const warm = all.filter((c) => band(c.lead_score) === 'Warm');
+  const cold = all.filter((c) => band(c.lead_score) === 'Cold');
+  return { hot: hot.length, warm: warm.length, cold: cold.length, top: hot.concat(warm).sort((a, b) => b.lead_score - a.lead_score).slice(0, 10) };
+});
+app.get('/reports/forecast', { preHandler: requireAuth }, async (req) => {
+  const open = db.prepare("SELECT COALESCE(SUM(value_ngn), 0) AS v FROM deals WHERE user_id = ? AND stage NOT IN ('won', 'lost')").get(req.user.id).v;
+  const won = db.prepare("SELECT COALESCE(SUM(value_ngn), 0) AS v, COUNT(*) AS c FROM deals WHERE user_id = ? AND stage = 'won'").get(req.user.id);
+  const total = db.prepare('SELECT COUNT(*) AS c FROM deals WHERE user_id = ?').get(req.user.id).c;
+  const conversion = total ? Math.round((Number(won.c) / total) * 100) : 0;
+  const weighted = Math.round(Number(open) * 0.25);
+  return { open_pipeline: Number(open), won_value: Number(won.v), forecast: weighted, conversion_pct: conversion, note: 'Forecast = 25% of open pipeline (conservative rule of thumb).' };
+});
+
+// ---------- Speak-to-CRM: one-call quick sale (typed or voice) ----------
+app.post('/quick-sale', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  const { name, phone, product_id, qty } = req.body || {};
+  if (!name || !product_id || !(Number(qty) > 0)) return reply.code(400).send({ error: 'Customer name, product and quantity are required' });
+  const prod = db.prepare('SELECT * FROM products WHERE id = ? AND user_id = ?').get(product_id, req.user.id);
+  if (!prod) return reply.code(404).send({ error: 'Product not found' });
+  let contact = phone ? db.prepare('SELECT * FROM contacts WHERE user_id = ? AND phone = ?').get(req.user.id, String(phone).slice(0, 24)) : null;
+  if (!contact) {
+    const info = db.prepare('INSERT INTO contacts (user_id, name, phone, source) VALUES (?, ?, ?, ?)').run(req.user.id, String(name).slice(0, 80), phone ? String(phone).slice(0, 24) : null, 'quick sale');
+    contact = db.prepare('SELECT * FROM contacts WHERE id = ?').get(info.lastInsertRowid);
+  }
+  const total = Number(qty) * Number(prod.unit_price);
+  const info = db.prepare(`INSERT INTO orders (user_id, staff_id, contact_id, kind, total_ngn, status, items_json)
+    VALUES (?, ?, ?, 'catalog', ?, 'approved', ?)`).run(req.user.id, req.user.staff_id || null, contact.id, total, JSON.stringify([{ product_id: prod.id, name: prod.name, qty: Number(qty), unit_price: prod.unit_price, total }]));
+  notify(req.user.id, null, 'quick_sale', `⚡ Quick sale: ${name} bought ${qty} × ${prod.name} for ₦${total.toLocaleString()} (order #${info.lastInsertRowid}).`, { view: 'orders' });
+  return { ok: true, order_id: Number(info.lastInsertRowid), contact_id: contact.id, total };
+});
+
+// ---------- Ads Studio Phase A: campaign wizard + budget engine + % fee ----------
+app.get('/ads', { preHandler: requireAuth }, async (req) => {
+  const campaigns = db.prepare('SELECT * FROM ads_campaigns WHERE user_id = ? ORDER BY id DESC').all(req.user.id);
+  const metaLive = (() => { try { const f = JSON.parse(db.prepare("SELECT value FROM org_settings WHERE user_id = ? AND key = 'features'").get(req.user.id)?.value || '{}'); return !!f.whatsapp; } catch { return false; } })(); // live when Meta verification completes
+  return { campaigns, meta_live: !!metaLive, fee_rate: 10 };
+});
+app.post('/ads', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  if (!tierFeatures(req.user.id).ads) return reply.code(403).send({ error: 'Ads Studio is available on the Grow and Scale plans' });
+  const { name, objective, budget_ngn } = req.body || {};
+  if (!name || !(Number(budget_ngn) > 0)) return reply.code(400).send({ error: 'Name and budget are required' });
+  const info = db.prepare('INSERT INTO ads_campaigns (user_id, name, objective, budget_ngn) VALUES (?, ?, ?, ?)')
+    .run(req.user.id, name, objective || 'awareness', Number(budget_ngn));
+  return { ok: true, id: Number(info.lastInsertRowid), fee: Math.round(Number(budget_ngn) * 0.10) };
+});
+app.patch('/ads/:id', { preHandler: requireAuth }, async (req, reply) => {
+  const c = db.prepare('SELECT * FROM ads_campaigns WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!c) return reply.code(404).send({ error: 'Campaign not found' });
+  const { status, budget_ngn } = req.body || {};
+  if (status && !['draft', 'active', 'paused'].includes(status)) return reply.code(400).send({ error: 'Bad status' });
+  db.prepare('UPDATE ads_campaigns SET status = COALESCE(?, status), budget_ngn = COALESCE(?, budget_ngn) WHERE id = ?')
+    .run(status || null, budget_ngn != null ? Number(budget_ngn) : null, c.id);
+  return { ok: true };
+});
+
+// ---------- broadcast with templates (queue now, sends when WhatsApp is live) ----------
+app.get('/broadcast-templates', { preHandler: requireAuth }, async (req) => {
+  return { templates: db.prepare('SELECT * FROM broadcast_templates WHERE user_id = ? ORDER BY id DESC').all(req.user.id) };
+});
+app.post('/broadcast-templates', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  const { name, body } = req.body || {};
+  if (!name || !body) return reply.code(400).send({ error: 'Name and body are required' });
+  const info = db.prepare('INSERT INTO broadcast_templates (user_id, name, body) VALUES (?, ?, ?)').run(req.user.id, name, body);
+  return { ok: true, id: Number(info.lastInsertRowid) };
+});
+app.get('/broadcasts', { preHandler: requireAuth }, async (req) => {
+  const rows = db.prepare(`SELECT b.*, t.name AS template_name FROM broadcasts b LEFT JOIN broadcast_templates t ON t.id = b.template_id
+    WHERE b.user_id = ? ORDER BY b.id DESC LIMIT 50`).all(req.user.id);
+  return { broadcasts: rows };
+});
+app.post('/broadcasts', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  const { template_id, audience, segment_tag } = req.body || {};
+  if (!template_id) return reply.code(400).send({ error: 'Pick a template' });
+  const info = db.prepare('INSERT INTO broadcasts (user_id, template_id, audience, segment_tag) VALUES (?, ?, ?, ?)')
+    .run(req.user.id, Number(template_id), audience || 'all', segment_tag || null);
+  return { ok: true, id: Number(info.lastInsertRowid), note: 'Queued. Delivery starts automatically once your WhatsApp Business account is live.' };
+});
+
+// ---------- mini storefront (public page, no login) ----------
+app.get('/store/:org_id', async (req, reply) => {
+  const org = db.prepare('SELECT id, business_name FROM users WHERE id = ? AND COALESCE(is_guest,0) = 0').get(req.params.org_id);
+  if (!org) return reply.code(404).send({ error: 'Store not found' });
+  const prods = db.prepare("SELECT id, name, sku, category, stock, unit_price FROM products WHERE user_id = ? AND type = 'finished' AND unit_price > 0 ORDER BY category, name LIMIT 60").all(org.id);
+  const base = process.env.PUBLIC_BASE_URL || 'http://localhost:4200';
+  const cards = prods.map((p) => `
+    <div class="card">
+      <h3>${escapeHtml(p.name)}</h3>
+      <p class="muted">${escapeHtml(p.category || '')}</p>
+      <p class="price">₦${Number(p.unit_price).toLocaleString()}</p>
+      <form method="GET" action="/store/${org.id}/order">
+        <input type="hidden" name="product_id" value="${p.id}">
+        <input type="number" name="qty" value="1" min="1" max="${p.stock}" style="width:64px">
+        <button type="submit">Order</button>
+      </form>
+    </div>`).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${escapeHtml(org.business_name || 'Our Store')}</title>
+  <style>body{font-family:system-ui,sans-serif;max-width:960px;margin:0 auto;padding:16px;background:#f6f7f9}
+  h1{font-size:22px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+  .card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px}
+  .price{font-weight:700;font-size:18px}.muted{color:#6b7280;font-size:13px;margin:0}
+  button{background:#104030;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
+  button:hover{background:#0b2c22}input{border:1px solid #d1d5db;border-radius:8px;padding:6px}</style></head>
+  <body><h1>${escapeHtml(org.business_name || 'Our Store')}</h1><p class="muted">Pick what you need and check out. Payment links are generated instantly.</p>
+  <div class="grid">${cards}</div>
+  <p class="muted" style="margin-top:18px">Powered by Zoria Access CRM</p></body></html>`;
+  return reply.type('text/html').send(html);
+});
+
+app.get('/store/:org_id/order', async (req, reply) => {
+  const org = db.prepare('SELECT id, business_name FROM users WHERE id = ? AND COALESCE(is_guest,0) = 0').get(req.params.org_id);
+  if (!org) return reply.code(404).send({ error: 'Store not found' });
+  const prod = db.prepare('SELECT * FROM products WHERE id = ? AND user_id = ?').get(req.query.product_id, org.id);
+  if (!prod) return reply.code(404).send({ error: 'Product not found' });
+  const qty = Math.min(Math.max(Number(req.query.qty) || 1, 1), Math.max(Number(prod.stock), 1));
+  const total = qty * Number(prod.unit_price);
+  const base = process.env.PUBLIC_BASE_URL || 'http://localhost:4200';
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Checkout</title>
+  <style>body{font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;padding:16px;background:#f6f7f9}
+  .card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:10px}
+  input{width:100%;box-sizing:border-box;border:1px solid #d1d5db;border-radius:8px;padding:10px;font-size:15px}
+  button{background:#104030;color:#fff;border:0;border-radius:8px;padding:12px;font-size:15px;cursor:pointer}
+  .price{font-weight:700;font-size:20px;margin:0}</style></head><body>
+  <div class="card"><h2>Checkout</h2><p>${escapeHtml(prod.name)} × ${qty}</p><p class="price">₦${Number(total).toLocaleString()}</p>
+  <form method="POST" action="/store/${org.id}/order">
+    <input type="hidden" name="product_id" value="${prod.id}"><input type="hidden" name="qty" value="${qty}">
+    <input name="name" placeholder="Your name" required><input name="phone" placeholder="Phone number" required>
+    <button type="submit">Generate payment link</button></form></div></body></html>`;
+  return reply.type('text/html').send(html);
+});
+
+app.post('/store/:org_id/order', async (req, reply) => {
+  const org = db.prepare('SELECT id, business_name FROM users WHERE id = ? AND COALESCE(is_guest,0) = 0').get(req.params.org_id);
+  if (!org) return reply.code(404).send({ error: 'Store not found' });
+  const prod = db.prepare('SELECT * FROM products WHERE id = ? AND user_id = ?').get(req.body.product_id, org.id);
+  if (!prod) return reply.code(404).send({ error: 'Product not found' });
+  const qty = Math.min(Math.max(Number(req.body.qty) || 1, 1), Math.max(Number(prod.stock), 1));
+  const name = String(req.body.name || 'Store customer').slice(0, 80);
+  const phone = String(req.body.phone || '').slice(0, 24);
+  // find or create the customer
+  let contact = phone ? db.prepare('SELECT * FROM contacts WHERE user_id = ? AND phone = ?').get(org.id, phone) : null;
+  if (!contact) {
+    const info = db.prepare('INSERT INTO contacts (user_id, name, phone, source) VALUES (?, ?, ?, ?)').run(org.id, name, phone || null, 'storefront');
+    contact = db.prepare('SELECT * FROM contacts WHERE id = ?').get(info.lastInsertRowid);
+  }
+  const total = qty * Number(prod.unit_price);
+  const invoiceNo = `INV-${Date.now().toString().slice(-8)}`;
+  const due = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const vin = db.prepare(`INSERT INTO invoices (user_id, contact_id, number, status, issue_date, due_date, subtotal, tax_rate, tax, total, currency, stock_moved)
+    VALUES (?, ?, ?, 'sent', date('now'), ?, ?, 0, 0, ?, 'NGN', 0)`)
+    .run(org.id, contact.id, invoiceNo, due, total, total);
+  db.prepare('INSERT INTO invoice_items (invoice_id, description, qty, unit_price, amount, product_id) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(vin.lastInsertRowid, `${prod.name}${prod.sku ? ' (' + prod.sku + ')' : ''}`, qty, prod.unit_price, total, prod.id);
+  const payUrl = `${process.env.PUBLIC_BASE_URL || 'http://localhost:4200'}/pay/${vin.lastInsertRowid}`;
+  return reply.type('text/html').send(`<!doctype html><html><head><meta charset="utf-8"><title>Payment link ready</title>
+  <style>body{font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;padding:16px;background:#f6f7f9;text-align:center}
+  .card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:22px}
+  a{display:inline-block;background:#104030;color:#fff;padding:14px 22px;border-radius:10px;text-decoration:none;font-weight:600}</style></head>
+  <body><div class="card"><h2>Order received ✅</h2><p>${escapeHtml(org.business_name)} will reach out to confirm delivery details.</p>
+  <a href="${payUrl}">Pay ₦${Number(total).toLocaleString()} now</a><p style="color:#6b7280;font-size:13px">Invoice ${invoiceNo}</p></div></body></html>`);
+});
+
+// ---------- background engines: 3-hour alert reminders, invoice chaser, Monday owner digest ----------
+const startBackgroundEngines = () => {
+  setInterval(() => { // every 10 minutes
+    try {
+      const now = lagosNow();
+      for (const u of db.prepare('SELECT id FROM users WHERE COALESCE(is_guest,0) = 0').all()) {
+        // 1. escalating low-stock reminders every 3 hours until acknowledged
+        const due = db.prepare(`SELECT * FROM low_stock_alerts WHERE user_id = ? AND ack = 0 AND
+          (last_reminded IS NULL OR (julianday('now') - julianday(last_reminded)) * 24 >= 3)`).all(u.id);
+        for (const a of due) {
+          const prod = db.prepare('SELECT * FROM products WHERE id = ?').get(a.product_id);
+          if (!prod) continue;
+          if (Number(prod.stock) > Number(prod.low_stock_at)) { // stock recovered: auto-resolve
+            db.prepare('UPDATE low_stock_alerts SET ack = 1 WHERE id = ?').run(a.id);
+            continue;
+          }
+          const channel = a.kind === 'raw_material' ? 'inventory' : 'sales';
+          const unit = a.kind === 'raw_material' ? 'raw material' : 'product';
+          const msg = `🔁 ZURI REMINDER #${a.id}: ${prod.name} (${unit}) is still at ${prod.stock}, below the minimum of ${prod.low_stock_at}. Restock or acknowledge the alert to stop these reminders.`;
+          zuriPostChannel(u.id, channel, msg);
+          const staffs = db.prepare('SELECT id FROM staff WHERE user_id = ? AND department = ?').all(u.id, channel);
+          for (const s of staffs) notify(u.id, s.id, 'stock_alert', msg, { view: 'inventory' });
+          notify(u.id, null, 'stock_alert', msg, { view: 'inventory' });
+          db.prepare("UPDATE low_stock_alerts SET last_reminded = datetime('now') WHERE id = ?").run(a.id);
+        }
+        // 2. invoice chaser
+        const invs = db.prepare("SELECT * FROM invoices WHERE user_id = ? AND status IN ('sent', 'overdue')").all(u.id);
+        for (const inv of invs) sendChaser(u.id, inv);
+        // 3. Monday 8am owner weekly digest
+        if (now.getHours() === 8 && now.getDay() === 1 && !process.env.DIGEST_TEST) {
+          const wd = db.prepare('SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND kind = ? AND created_at >= date(\'now\', \'-7 days\')').get(u.id, 'owner_digest').c;
+          if (wd === 0) {
+            const sales = db.prepare("SELECT COALESCE(SUM(total), 0) AS v FROM invoices WHERE user_id = ? AND status = 'paid' AND created_at >= date('now', '-7 days')").get(u.id).v;
+            const collections = db.prepare("SELECT COALESCE(SUM(amount), 0) AS v FROM contact_ledger WHERE user_id = ? AND created_at >= date('now', '-7 days')").get(u.id).v;
+            const newC = db.prepare("SELECT COUNT(*) AS c FROM contacts WHERE user_id = ? AND created_at >= date('now', '-7 days')").get(u.id).c;
+            const low = db.prepare('SELECT COUNT(*) AS c FROM low_stock_alerts WHERE user_id = ? AND ack = 0').get(u.id).c;
+            const open = db.prepare("SELECT COALESCE(SUM(value_ngn), 0) AS v FROM deals WHERE user_id = ? AND stage NOT IN ('won', 'lost')").get(u.id).v;
+            const msg = `📊 ZURI WEEKLY DIGEST: sales ₦${Number(sales).toLocaleString()}, collections ₦${Number(collections).toLocaleString()}, ${newC} new customer(s), open pipeline ₦${Number(open).toLocaleString()}, ${low} unacknowledged low-stock alert(s).`;
+            notify(u.id, null, 'owner_digest', msg, { view: 'dashboard' });
+            const owner = db.prepare('SELECT email FROM users WHERE id = ?').get(u.id);
+            if (owner && owner.email) sendEmail(owner.email, 'Zuria Weekly Digest: your business this week', msg).catch(() => {});
+          }
+        }
+      }
+    } catch (e) { console.error('background engines', e.message); }
+  }, 10 * 60e3);
+};
+startBackgroundEngines();
 
 // internal mail / stock / receipts use the same ops gate as orders, declare it up front
 const isOps = (u) => !u.dept || u.dept === 'account' || u.dept === 'hr';
