@@ -66,10 +66,24 @@ export default function App() {
   const [zuriOrg, setZuriOrg] = useState([]); // [{who: 'me'|'zuri', text}]
   const [logForm, setLogForm] = useState(null); // {type, note, followup_date, followup_time}
   const [prodData, setProdData] = useState(null); // production module: {production, raw_materials, enabled}
-  const [prodForm, setProdForm] = useState(null); // {product_id, qty, note}
+  const [prodRunForm, setProdRunForm] = useState(null); // {product_id, qty, note}
   const [recipeFor, setRecipeFor] = useState(null); // product id with recipe editor open
   const [recipeRows, setRecipeRows] = useState([]); // [{component_id, qty}]
   const refreshProd = async () => { try { setProdData(await api('/production')); } catch { setProdData(null); } };
+  const [leadSummary, setLeadSummary] = useState(null); // {hot, warm, cold, top}
+  const [forecast, setForecast] = useState(null); // {open_pipeline, won_value, forecast, conversion_pct}
+  const [quickSaleOpen, setQuickSaleOpen] = useState(false);
+  const [quickListening, setQuickListening] = useState(false);
+  const [qsForm, setQsForm] = useState({ name: '', phone: '', product_id: '', qty: 1 });
+  const [alerts, setAlerts] = useState([]); // low-stock alerts
+  const [adsData, setAdsData] = useState(null);
+  const [adsForm, setAdsForm] = useState(null); // {name, objective, budget_ngn}
+  const [bcTab, setBcTab] = useState('templates'); // templates | queue
+  const [bcTemplates, setBcTemplates] = useState([]);
+  const [bcForm, setBcForm] = useState(null); // {name, body}
+  const [bcSendForm, setBcSendForm] = useState(null); // {template_id, audience, segment_tag}
+  const [broadcasts, setBroadcasts] = useState([]);
+  const refreshAlerts = async () => { try { setAlerts((await api('/low-stock-alerts')).alerts || []); } catch { setAlerts([]); } };
   const [interactions, setInteractions] = useState([]); // contact activity log
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
@@ -331,6 +345,24 @@ export default function App() {
     }
     if (token && view === 'production') {
       (async () => { try { setProdData(await api('/production')); } catch { setProdData(null); } })();
+    }
+    if (token && view === 'customers') {
+      (async () => { try { setLeadSummary(await api('/leads/summary')); } catch { setLeadSummary(null); } })();
+    }
+    if (token && view === 'dashboard') {
+      (async () => { try { setForecast(await api('/reports/forecast')); } catch { setForecast(null); } })();
+    }
+    if (token && (view === 'inventory' || view === 'dashboard')) {
+      (async () => { try { setAlerts((await api('/low-stock-alerts')).alerts || []); } catch { setAlerts([]); } })();
+    }
+    if (token && view === 'ads') {
+      (async () => { try { setAdsData(await api('/ads')); } catch { setAdsData(null); } })();
+    }
+    if (token && view === 'followups') {
+      (async () => {
+        try { setBcTemplates((await api('/broadcast-templates')).templates || []); } catch { setBcTemplates([]); }
+        try { setBroadcasts((await api('/broadcasts')).broadcasts || []); } catch { setBroadcasts([]); }
+      })();
     }
   }, [view, token]);
 
@@ -1016,6 +1048,56 @@ export default function App() {
                   <div className="kpi"><div className="label">Payments received</div><div className="value">{fmt(orders.filter((o) => o.status === 'paid').reduce((s, o) => s + o.total_ngn, 0))}</div></div>
                   <div className="kpi"><div className="label">Awaiting approval</div><div className="value">{orders.filter((o) => o.status === 'pending').length}</div></div>
                 </div>
+                {forecast && (
+                  <div className="kpis">
+                    <div className="kpi"><div className="label">Open pipeline</div><div className="value">{fmt(forecast.open_pipeline)}</div></div>
+                    <div className="kpi"><div className="label">Forecast (25%)</div><div className="value">{fmt(forecast.forecast)}</div><div className="sub">won {fmt(forecast.won_value)}</div></div>
+                    <div className="kpi"><div className="label">Conversion</div><div className="value">{forecast.conversion_pct}%</div></div>
+                    <div className="kpi"><div className="label">Open low-stock alerts</div><div className="value">{alerts.filter((a) => !a.ack).length}</div></div>
+                  </div>
+                )}
+                {!isGuest && (
+                  <div className="card">
+                    <div className="inv-head">
+                      <h3><Icon name="bolt" size={14} /> Quick sale (Speak-to-CRM)</h3>
+                      {!quickSaleOpen && <button className="btn-primary sm" onClick={() => setQuickSaleOpen(true)}><Icon name="mic" size={13} /> Record a sale</button>}
+                    </div>
+                    {quickSaleOpen && (
+                      <div className="quick-form" style={{ flexWrap: 'wrap' }}>
+                        <input placeholder="Customer name" value={qsForm.name} onChange={(e) => setQsForm({ ...qsForm, name: e.target.value })} />
+                        <input placeholder="Phone" value={qsForm.phone} onChange={(e) => setQsForm({ ...qsForm, phone: e.target.value })} />
+                        <select value={qsForm.product_id} onChange={(e) => setQsForm({ ...qsForm, product_id: e.target.value })}>
+                          <option value="">Product</option>
+                          {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                        <input type="number" placeholder="Qty" style={{ width: 80 }} value={qsForm.qty} onChange={(e) => setQsForm({ ...qsForm, qty: e.target.value })} />
+                        <button className={`btn-ghost sm ${quickListening ? 'listening' : ''}`} onClick={() => {
+                          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+                          if (!SR) { alert('Voice input works in Chrome and Android browsers. Type the sale instead.'); return; }
+                          const rec = new SR(); rec.lang = 'en-NG'; setQuickListening(true);
+                          rec.onresult = (ev) => {
+                            setQuickListening(false);
+                            const text = ev.results[0][0].transcript;
+                            const qtyM = text.match(/(\d+)/);
+                            const prod = products.find((p) => text.toLowerCase().includes(p.name.toLowerCase().split(',')[0].split(' ')[0].toLowerCase()));
+                            setQsForm({ ...qsForm, qty: qtyM ? qtyM[1] : 1, product_id: prod ? prod.id : qsForm.product_id, name: text.replace(/\d+.*/g, '').replace(/for|sell|sold|to|of/g, ' ').trim().slice(0, 40) || qsForm.name });
+                          };
+                          rec.onend = () => setQuickListening(false);
+                          rec.start();
+                        }}><Icon name="mic" size={13} /> {quickListening ? 'Listening...' : 'Speak'}</button>
+                        <button className="btn-primary sm" onClick={async () => {
+                          if (!qsForm.name || !qsForm.product_id || !(Number(qsForm.qty) > 0)) { alert('Name, product and quantity are required.'); return; }
+                          const d = await api('/quick-sale', { method: 'POST', body: JSON.stringify(qsForm) });
+                          alert(`Sale recorded: order #${d.order_id}, ₦${Number(d.total).toLocaleString()}. Approved and ready for invoicing.`);
+                          setQsForm({ name: '', phone: '', product_id: '', qty: 1 }); setQuickSaleOpen(false);
+                          setOrders((await api('/orders')).rows); refreshContacts();
+                        }}><Icon name="check" size={13} /> Save sale</button>
+                        <button className="btn-ghost sm" onClick={() => setQuickSaleOpen(false)}>Close</button>
+                      </div>
+                    )}
+                    <p className="muted" style={{ fontSize: 12 }}>Speak or type a sale: "5 Emulsion Paint for Chidi Okafor". Zuri logs the customer, product and quantity as an approved order instantly.</p>
+                  </div>
+                )}
                 {followups.length > 0 && (
                   <div className="card">
                     <h3><Icon name="sparkles" size={14} /> Follow-ups</h3>
@@ -1183,6 +1265,18 @@ export default function App() {
                 ) : (
                   <div className="card">
                     <div className="inv-head"><h3><Icon name="package" size={14} /> Inventory</h3><div><button className="btn-ghost sm" onClick={() => setStockInForm({ product_id: '', qty: 1, note: '' })}><Icon name="down" size={14} /> Stock in</button> <button className="btn-primary sm" onClick={openNewProduct}>+ Add product</button></div></div>
+                    {alerts.filter((a) => !a.ack).length > 0 && (
+                      <div className="pay-block" style={{ marginBottom: 10 }}>
+                        <b>🚨 Open low-stock alerts ({alerts.filter((a) => !a.ack).length})</b>
+                        {alerts.filter((a) => !a.ack).slice(0, 5).map((a) => (
+                          <div key={a.id} className="ledger-row">
+                            <div className="thread-info"><b>{a.product_name}</b><span>{a.kind === 'raw_material' ? 'raw material' : 'product'} at {a.stock}, minimum {a.threshold}</span></div>
+                            <button className="btn-primary sm" onClick={async () => { await api(`/low-stock-alerts/${a.id}/ack`, { method: 'POST', body: JSON.stringify({}) }); refreshAlerts(); }}>Acknowledge</button>
+                          </div>
+                        ))}
+                        <p className="muted">Zuri keeps reminding this department's chat and staff every 3 hours until acknowledged or stock recovers.</p>
+                      </div>
+                    )}
                     <div className="dept-pills">
                       <button className={`pill ${invTypeFilter === 'all' ? 'active' : ''}`} onClick={() => setInvTypeFilter('all')}>All</button>
                       <button className={`pill ${invTypeFilter === 'finished' ? 'active' : ''}`} onClick={() => setInvTypeFilter('finished')}>Products</button>
@@ -1789,6 +1883,11 @@ export default function App() {
             {view === 'settings' && (
               <div className="card">
                 <h3><Icon name="sliders" size={16} /> Settings</h3>
+                <h3 style={{ marginTop: 14 }}><Icon name="sliders" size={14} /> Storefront</h3>
+                <p className="muted" style={{ fontSize: 12.5 }}>Share your public store link. Customers pick products, and a payment link is generated instantly.</p>
+                <div className="quick-actions">
+                  <button className="btn-ghost sm" onClick={() => { const url = `${window.location.origin}/store/${me.id}`; navigator.clipboard?.writeText(url); window.open(url, '_blank'); }}><Icon name="external" size={13} /> Open my store</button>
+                </div>
                 <h3 style={{ marginTop: 14 }}><Icon name="download" size={14} /> Data</h3>
                 <p className="muted" style={{ fontSize: 12.5 }}>Your data is yours. Download it anytime.</p>
                 <div className="quick-actions">
@@ -1942,23 +2041,23 @@ export default function App() {
               </div>
             ) : (
               <>
-                {prodForm ? (
+                {prodRunForm ? (
                   <div className="quick-form" style={{ flexWrap: 'wrap', marginBottom: 10 }}>
-                    <select value={prodForm.product_id || ''} onChange={(e) => setProdForm({ ...prodForm, product_id: e.target.value })}>
+                    <select value={prodRunForm.product_id || ''} onChange={(e) => setProdRunForm({ ...prodRunForm, product_id: e.target.value })}>
                       <option value="">Pick a finished product</option>
                       {products.filter((p) => (p.type || 'finished') === 'finished').map((p) => <option key={p.id} value={p.id}>{p.name} (stock {p.stock})</option>)}
                     </select>
-                    <input type="number" placeholder="Quantity to produce" value={prodForm.qty || ''} onChange={(e) => setProdForm({ ...prodForm, qty: e.target.value })} />
-                    <input placeholder="Note (optional)" value={prodForm.note || ''} onChange={(e) => setProdForm({ ...prodForm, note: e.target.value })} />
+                    <input type="number" placeholder="Quantity to produce" value={prodRunForm.qty || ''} onChange={(e) => setProdRunForm({ ...prodRunForm, qty: e.target.value })} />
+                    <input placeholder="Note (optional)" value={prodRunForm.note || ''} onChange={(e) => setProdRunForm({ ...prodRunForm, note: e.target.value })} />
                     <button className="btn-primary sm" onClick={async () => {
-                      if (!prodForm.product_id || !(Number(prodForm.qty) > 0)) { alert('Pick a product and a quantity.'); return; }
-                      await api('/production', { method: 'POST', body: JSON.stringify({ product_id: Number(prodForm.product_id), qty: Number(prodForm.qty), note: prodForm.note }) });
-                      setProdForm(null); refreshProd();
+                      if (!prodRunForm.product_id || !(Number(prodRunForm.qty) > 0)) { alert('Pick a product and a quantity.'); return; }
+                      await api('/production', { method: 'POST', body: JSON.stringify({ product_id: Number(prodRunForm.product_id), qty: Number(prodRunForm.qty), note: prodRunForm.note }) });
+                      setProdRunForm(null); refreshProd();
                     }}><Icon name="check" size={13} /> Plan run</button>
-                    <button className="btn-ghost sm" onClick={() => setProdForm(null)}>Cancel</button>
+                    <button className="btn-ghost sm" onClick={() => setProdRunForm(null)}>Cancel</button>
                   </div>
                 ) : (
-                  !isGuest && <button className="btn-primary sm" onClick={() => setProdForm({ product_id: '', qty: '', note: '' })}><Icon name="plus" size={13} /> Plan a production run</button>
+                  !isGuest && <button className="btn-primary sm" onClick={() => setProdRunForm({ product_id: '', qty: '', note: '' })}><Icon name="plus" size={13} /> Plan a production run</button>
                 )}
                 {(prodData?.production || []).length === 0 && <p className="muted" style={{ marginTop: 8 }}>No production runs yet. Planned runs appear here, and orders that exceed stock plan them automatically.</p>}
                 {(prodData?.production || []).map((r) => (
@@ -2207,6 +2306,14 @@ export default function App() {
             ) : (
             <>
             <div className="inv-head"><h3>Customer Book ({contacts.length})</h3><div className="quick-actions">{!isGuest && <><button className="btn-ghost sm" onClick={() => setImportOpen(!importOpen)}><Icon name="upload" size={13} /> Import</button><button className="btn-primary sm" onClick={openNewCustomer}>+ Add customer</button></>}</div></div>
+            {leadSummary && (
+              <div className="dept-pills" style={{ justifyContent: 'flex-start', gap: 8 }}>
+                <span className="chip closed">🔥 Hot {leadSummary.hot}</span>
+                <span className="chip warn">🌤 Warm {leadSummary.warm}</span>
+                <span className="chip low">❄ Cold {leadSummary.cold}</span>
+                <span className="muted" style={{ fontSize: 12 }}>Lead scoring weighs phone, email, tags, follow-ups and source. Hot leads first.</span>
+              </div>
+            )}
             {importOpen && !isGuest && (
               <div className="card" style={{ background: 'var(--surface-2)', marginBottom: 10 }}>
                 <h3 style={{ marginTop: 0 }}><Icon name="upload" size={14} /> Import contacts (CSV)</h3>
@@ -2232,11 +2339,13 @@ export default function App() {
                 {!isGuest && <button className="btn-primary sm" onClick={openNewCustomer}>+ Add customer</button>}
               </div>
             )}
-            {contacts.map((c) => (
+            {contacts.map((c) => {
+              const lb = (() => { let s = 0; if (c.phone) s += 2; if (c.email) s += 2; if (c.company) s += 1; if (c.tags && /hot|urgent|vip|priority/i.test(String(c.tags))) s += 3; if (c.next_followup_time) s += 2; if (c.source) s += 1; if (c.address) s += 1; return s >= 7 ? 'Hot' : s >= 4 ? 'Warm' : 'Cold'; })();
+              return (
               <div key={c.id} className="inv-row">
                 <div className="thread-ava">{(c.company || c.name || '?')[0]}</div>
                 <div className="thread-info">
-                  <b>{c.company || c.name}</b>
+                  <b>{c.company || c.name} <span className={`chip ${lb === 'Hot' ? 'closed' : lb === 'Warm' ? 'warn' : 'low'}`}>{lb}</span></b>
                   <span>{c.phone} · {c.status} · {c.tags}</span>
                 </div>
                 <div className="inv-right">
@@ -2246,7 +2355,8 @@ export default function App() {
                   <button className="btn-ghost sm" onClick={() => openEditCustomer(c)}><Icon name="pencil" size={14} /> Edit</button>
                 </div>
               </div>
-            ))}
+              );
+            })}
             </>
             )}
           </div>
@@ -2977,14 +3087,75 @@ export default function App() {
 
         {view === 'followups' && (
           <div className="card">
-            <h3>Follow-ups</h3>
-            {followups.length === 0 && <p className="muted">Nothing due today. 🎉</p>}
-            {followups.map((f) => (
-              <div key={f.contact_id} className="followup">
-                <b>{f.company || f.name}</b>, {f.reason}
-                <p>{f.draft}</p>
-              </div>
-            ))}
+            <div className="dept-pills" style={{ marginBottom: 10 }}>
+              <button className={`pill ${bcTab === 'followups' ? 'active' : ''}`} onClick={() => setBcTab('followups')}>Follow-ups</button>
+              <button className={`pill ${bcTab === 'templates' ? 'active' : ''}`} onClick={() => setBcTab('templates')}>Broadcast templates</button>
+              <button className={`pill ${bcTab === 'queue' ? 'active' : ''}`} onClick={() => setBcTab('queue')}>Broadcast queue</button>
+            </div>
+            {bcTab === 'followups' && (<>
+              <h3>Follow-ups</h3>
+              {followups.length === 0 && <p className="muted">Nothing due today. 🎉</p>}
+              {followups.map((f) => (
+                <div key={f.contact_id} className="followup">
+                  <b>{f.company || f.name}</b>, {f.reason}
+                  <p>{f.draft}</p>
+                </div>
+              ))}
+            </>)}
+            {bcTab === 'templates' && (<>
+              <div className="inv-head"><h3>Broadcast templates</h3>{!isGuest && !bcForm && <button className="btn-primary sm" onClick={() => setBcForm({ name: '', body: '' })}><Icon name="plus" size={13} /> New template</button>}</div>
+              {bcForm && (
+                <div className="quick-form" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
+                  <input placeholder="Template name (e.g. New stock alert)" value={bcForm.name} onChange={(e) => setBcForm({ ...bcForm, name: e.target.value })} />
+                  <input placeholder="Message body. Use {{name}} for the customer's name" value={bcForm.body} onChange={(e) => setBcForm({ ...bcForm, body: e.target.value })} />
+                  <button className="btn-primary sm" onClick={async () => {
+                    if (!bcForm.name || !bcForm.body) { alert('Name and body are required.'); return; }
+                    await api('/broadcast-templates', { method: 'POST', body: JSON.stringify(bcForm) });
+                    setBcForm(null); setBcTemplates((await api('/broadcast-templates')).templates || []);
+                  }}><Icon name="check" size={13} /> Save</button>
+                  <button className="btn-ghost sm" onClick={() => setBcForm(null)}>Cancel</button>
+                </div>
+              )}
+              {bcTemplates.length === 0 && <p className="muted">No templates yet. Create one, then queue a broadcast to all customers or a tagged segment.</p>}
+              {bcTemplates.map((t) => (
+                <div key={t.id} className="ledger-row">
+                  <div className="thread-info"><b>{t.name}</b><span>{t.body}</span></div>
+                </div>
+              ))}
+            </>)}
+            {bcTab === 'queue' && (<>
+              <div className="inv-head"><h3>Broadcast queue</h3>{!isGuest && bcTemplates.length > 0 && !bcSendForm && <button className="btn-primary sm" onClick={() => setBcSendForm({ template_id: '', audience: 'all', segment_tag: '' })}><Icon name="send" size={13} /> New broadcast</button>}</div>
+              {bcSendForm && (
+                <div className="quick-form" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
+                  <select value={bcSendForm.template_id} onChange={(e) => setBcSendForm({ ...bcSendForm, template_id: e.target.value })}>
+                    <option value="">Template</option>
+                    {bcTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                  <select value={bcSendForm.audience} onChange={(e) => setBcSendForm({ ...bcSendForm, audience: e.target.value })}>
+                    <option value="all">All customers</option>
+                    <option value="segment">Tagged segment</option>
+                  </select>
+                  {bcSendForm.audience === 'segment' && <input placeholder="Tag (e.g. fm, lead)" value={bcSendForm.segment_tag} onChange={(e) => setBcSendForm({ ...bcSendForm, segment_tag: e.target.value })} />}
+                  <button className="btn-primary sm" onClick={async () => {
+                    if (!bcSendForm.template_id) { alert('Pick a template.'); return; }
+                    const d = await api('/broadcasts', { method: 'POST', body: JSON.stringify(bcSendForm) });
+                    alert(d.note);
+                    setBcSendForm(null); setBroadcasts((await api('/broadcasts')).broadcasts || []);
+                  }}><Icon name="check" size={13} /> Queue</button>
+                  <button className="btn-ghost sm" onClick={() => setBcSendForm(null)}>Cancel</button>
+                </div>
+              )}
+              {broadcasts.length === 0 && <p className="muted">No broadcasts yet. Queued broadcasts deliver automatically once your WhatsApp Business account goes live.</p>}
+              {broadcasts.map((b) => (
+                <div key={b.id} className="ledger-row">
+                  <div className="thread-info">
+                    <b>{b.template_name || `Broadcast #${b.id}`}</b>
+                    <span className={`chip ${b.status === 'sent' ? 'closed' : b.status === 'queued' ? 'warn' : 'low'}`}>{b.status}</span>
+                    <span>{b.audience}{b.segment_tag ? `: ${b.segment_tag}` : ''} · sent {b.sent_count} · {String(b.created_at || '').slice(0, 16)}</span>
+                  </div>
+                </div>
+              ))}
+            </>)}
           </div>
         )}
 
@@ -3304,17 +3475,41 @@ export default function App() {
         )}
 
         {view === 'ads' && (
-          <div className="card ads-card">
-            <div className="ads-badge">COMING SOON</div>
-            <h3><Icon name="megaphone" size={14} /> Ads Studio</h3>
-            <p className="muted">Run Meta & Google ads the easy way, the AI plans, builds and optimises while you watch the returns.</p>
-            <ul className="ads-list">
-              <li><Icon name="sparkles" size={14} /> AI builds your ad copy, creative and audience, you just approve</li>
-              <li><Icon name="card" size={14} /> One naira budget, all-in, our fee is a simple % of your ad spend</li>
-              <li><Icon name="chart" size={14} /> Live analytics: spend, clicks, leads and ROI on every naira</li>
-              <li><Icon name="sparkles" size={14} /> Weekly AI recommendations that shift budget to what sells</li>
-            </ul>
-            <button className="btn-primary" onClick={() => alert('Ads Studio is coming in the next build phase. You are first in line, Grant!')}>Join the waitlist</button>
+          <div className="card">
+            <div className="inv-head"><h3><Icon name="megaphone" size={14} /> Ads Studio</h3>{adsForm ? null : !isGuest && <button className="btn-primary sm" onClick={() => setAdsForm({ name: '', objective: 'awareness', budget_ngn: '' })}><Icon name="plus" size={13} /> New campaign</button>}</div>
+            {!adsData?.meta_live && <div className="notice"><b>Meta connection pending.</b> Your WhatsApp Business verification unlocks live ad delivery. Until then, plan campaigns and budgets here.</div>}
+            {adsForm && (
+              <div className="quick-form" style={{ flexWrap: 'wrap', marginBottom: 10 }}>
+                <input placeholder="Campaign name" value={adsForm.name} onChange={(e) => setAdsForm({ ...adsForm, name: e.target.value })} />
+                <select value={adsForm.objective} onChange={(e) => setAdsForm({ ...adsForm, objective: e.target.value })}>
+                  <option value="awareness">Awareness</option>
+                  <option value="leads">Leads</option>
+                  <option value="sales">Sales</option>
+                </select>
+                <input type="number" placeholder="Budget (₦)" value={adsForm.budget_ngn} onChange={(e) => setAdsForm({ ...adsForm, budget_ngn: e.target.value })} />
+                <button className="btn-primary sm" onClick={async () => {
+                  const d = await api('/ads', { method: 'POST', body: JSON.stringify(adsForm) });
+                  alert(`Campaign saved. Zoria fee at 10%: ₦${d.fee.toLocaleString()} (deducted from your ad spend).`);
+                  setAdsForm(null); setAdsData(await api('/ads'));
+                }}><Icon name="check" size={13} /> Save</button>
+                <button className="btn-ghost sm" onClick={() => setAdsForm(null)}>Cancel</button>
+              </div>
+            )}
+            {(adsData?.campaigns || []).length === 0 && !adsForm && <p className="muted">No campaigns yet. Plan your first one above: budget goes to Meta, our fee is a simple 10% of ad spend.</p>}
+            {(adsData?.campaigns || []).map((c) => (
+              <div key={c.id} className="ledger-row">
+                <div className="thread-info">
+                  <b>{c.name}</b>
+                  <span className={`chip ${c.status === 'active' ? 'closed' : c.status === 'paused' ? 'warn' : 'low'}`}>{c.status}</span>
+                  <span>{c.objective} · budget ₦{Number(c.budget_ngn).toLocaleString()} · fee ₦{Math.round(Number(c.budget_ngn) * (c.fee_rate / 100)).toLocaleString()} · spend ₦{Number(c.spend_ngn).toLocaleString()}</span>
+                </div>
+                <div className="inv-right" style={{ flexDirection: 'row', gap: 6 }}>
+                  {c.status !== 'active' && <button className="btn-ghost sm" onClick={async () => { await api(`/ads/${c.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'active' }) }); setAdsData(await api('/ads')); }}>Activate</button>}
+                  {c.status === 'active' && <button className="btn-ghost sm" onClick={async () => { await api(`/ads/${c.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'paused' }) }); setAdsData(await api('/ads')); }}>Pause</button>}
+                </div>
+              </div>
+            ))}
+            <p className="muted" style={{ marginTop: 8 }}>AI copy and audience suggestions, live analytics, and ROI matching arrive with the Meta connection.</p>
           </div>
         )}
 
