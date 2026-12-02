@@ -815,25 +815,25 @@ app.get('/products', { preHandler: requireAuth }, async (req) => {
 });
 
 app.post('/products', { preHandler: requireAuth }, async (req, reply) => {
-  const { name, sku, category, stock, low_stock_at, unit_cost, unit_price } = req.body || {};
+  const { name, sku, category, stock, low_stock_at, unit_cost, unit_price, type } = req.body || {};
   if (!name) return reply.code(400).send({ error: 'Product name is required' });
-  const info = db.prepare('INSERT INTO products (user_id, name, sku, category, stock, low_stock_at, unit_cost, unit_price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(req.user.id, name, sku || null, category || 'General', Number(stock) || 0, Number(low_stock_at) || 5, Number(unit_cost) || 0, Number(unit_price) || 0);
+  const info = db.prepare('INSERT INTO products (user_id, name, sku, category, stock, low_stock_at, unit_cost, unit_price, type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(req.user.id, name, sku || null, category || 'General', Number(stock) || 0, Number(low_stock_at) || 5, Number(unit_cost) || 0, Number(unit_price) || 0, type === 'raw_material' ? 'raw_material' : 'finished');
   return { product: db.prepare('SELECT * FROM products WHERE id = ?').get(info.lastInsertRowid) };
 });
 
 app.put('/products/:id', { preHandler: requireAuth }, async (req, reply) => {
   const existing = db.prepare('SELECT * FROM products WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
   if (!existing) return reply.code(404).send({ error: 'Product not found' });
-  const { name, sku, category, stock, low_stock_at, unit_cost, unit_price } = req.body || {};
+  const { name, sku, category, stock, low_stock_at, unit_cost, unit_price, type } = req.body || {};
   // ledger consistency: any manual stock change on the product form becomes an adjustment movement
   if (stock !== undefined && Number(stock) !== Number(existing.stock)) {
     const delta = Number(stock) - Number(existing.stock);
     stockMove(req.user.id, existing.id, delta > 0 ? 'in' : 'out', Math.abs(delta), 'adjustment', null, null,
       `Manual stock correction ${delta > 0 ? '+' : ''}${delta} (edited on product form)`, req.user.staff_id);
   }
-  db.prepare('UPDATE products SET name = ?, sku = ?, category = ?, stock = ?, low_stock_at = ?, unit_cost = ?, unit_price = ? WHERE id = ? AND user_id = ?')
-    .run(name ?? existing.name, sku ?? existing.sku, category ?? existing.category, Number(stock ?? existing.stock), Number(low_stock_at ?? existing.low_stock_at), Number(unit_cost ?? existing.unit_cost), Number(unit_price ?? existing.unit_price), req.params.id, req.user.id);
+  db.prepare('UPDATE products SET name = ?, sku = ?, category = ?, stock = ?, low_stock_at = ?, unit_cost = ?, unit_price = ?, type = ? WHERE id = ? AND user_id = ?')
+    .run(name ?? existing.name, sku ?? existing.sku, category ?? existing.category, Number(stock ?? existing.stock), Number(low_stock_at ?? existing.low_stock_at), Number(unit_cost ?? existing.unit_cost), Number(unit_price ?? existing.unit_price), type ?? existing.type, req.params.id, req.user.id);
   return { product: db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id) };
 });
 
@@ -1745,7 +1745,7 @@ app.get('/inbound/zuri-feed', { preHandler: requireAuth }, async (req, reply) =>
 });
 
 // ---- org feature switches (admin) ----
-const ALL_SECTIONS = ['dashboard', 'customers', 'inbox', 'invoices', 'orders', 'mail', 'followups', 'feedback', 'reports', 'pipeline', 'hr', 'ads', 'wallet', 'expenses', 'chat', 'product', 'inventory', 'sales', 'support', 'account', 'profile', 'settings'];
+const ALL_SECTIONS = ['dashboard', 'customers', 'inbox', 'invoices', 'orders', 'mail', 'followups', 'feedback', 'reports', 'pipeline', 'hr', 'ads', 'wallet', 'expenses', 'chat', 'product', 'inventory', 'sales', 'support', 'account', 'profile', 'settings', 'production'];
 const TIERS = {
   basic: {
     label: 'Basic',
@@ -1796,6 +1796,13 @@ const tierUsage = (userId) => ({
   staff: db.prepare('SELECT COUNT(*) AS n FROM staff WHERE user_id = ?').get(userId).n,
   contacts: db.prepare('SELECT COUNT(*) AS n FROM contacts WHERE user_id = ?').get(userId).n,
 });
+// production is a PAID ADD-ON: false for every tier by default, granted per org
+// by the super admin in the platform console (org custom feature switch)
+const productionOn = (userId) => {
+  const base = tierFeatures(userId);
+  const custom = orgFeatures(userId) || {};
+  return !!(custom.production ?? base.production ?? false);
+};
 
 app.get('/org/tier', { preHandler: [requireAuth, gate('dashboard')] }, async (req) => {
   const { tier, cfg } = tierOf(req.user.id);
@@ -2220,9 +2227,16 @@ const stockMove = (userId, productId, direction, qty, reason, refType, refId, no
   db.prepare(`INSERT INTO stock_movements (user_id, product_id, direction, qty, reason, ref_type, ref_id, note, created_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(userId, productId, direction, qty, reason, refType || null, refId || null, note || null, createdBy || null);
+  const before = db.prepare('SELECT stock, low_stock_at, name FROM products WHERE id = ?').get(productId);
   const delta = direction === 'in' ? qty : -qty;
   db.prepare('UPDATE products SET stock = stock + ? WHERE id = ? AND user_id = ?').run(delta, productId, userId);
-  return db.prepare('SELECT stock FROM products WHERE id = ?').get(productId)?.stock ?? null;
+  const after = db.prepare('SELECT stock FROM products WHERE id = ?').get(productId)?.stock ?? null;
+  // active low-stock alert: fire the moment stock crosses below the minimum
+  if (before && after !== null && after <= before.low_stock_at && before.stock > before.low_stock_at) {
+    db.prepare('INSERT INTO notifications (user_id, staff_id, kind, message) VALUES (?, NULL, ?, ?)')
+      .run(userId, 'stock_update', `Low stock: ${before.name} down to ${after} (minimum ${before.low_stock_at}).`);
+  }
+  return after;
 };
 
 // stock in (purchase / restock): inventory team or ops
@@ -2241,6 +2255,84 @@ app.post('/stock/in', { preHandler: requireAuth }, async (req, reply) => {
   const inv = db.prepare("SELECT id FROM staff WHERE user_id = ? AND department = 'inventory'").all(req.user.id);
   for (const s of inv) if (s.id !== req.user.staff_id) notify(req.user.id, s.id, 'stock_update', `📥 ${n} × ${prod.name} added, ${newStock} on hand.`, { view: 'inventory' });
   return { ok: true, stock: newStock };
+});
+
+// ---- production module (PAID ADD-ON: gated per org by the super admin feature switch) ----
+const productionGate = (req, reply, done) => (productionOn(req.user.id) ? done() : reply.code(403).send({ error: 'The Production module is a paid add-on. Contact the Zoria Access team to activate it.' }));
+
+// recipe (bill of materials): which raw materials make one unit of a finished product
+app.get('/products/:id/components', { preHandler: requireAuth }, async (req, reply) => {
+  const rows = db.prepare(`SELECT c.id, c.component_id, c.qty, p.name AS component_name, p.stock AS component_stock, p.low_stock_at
+    FROM product_components c JOIN products p ON p.id = c.component_id WHERE c.product_id = ?`).all(req.params.id);
+  return { components: rows };
+});
+app.put('/products/:id/components', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  if (!isOps(req.user) && req.user.dept !== 'inventory') return reply.code(403).send({ error: 'Only admin or inventory staff can edit recipes' });
+  const prod = db.prepare('SELECT * FROM products WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!prod) return reply.code(404).send({ error: 'Product not found' });
+  const { components } = req.body || {};
+  db.prepare('DELETE FROM product_components WHERE product_id = ?').run(prod.id);
+  for (const c of (Array.isArray(components) ? components : [])) {
+    if (!c.component_id || !(Number(c.qty) > 0)) continue;
+    db.prepare('INSERT INTO product_components (product_id, component_id, qty) VALUES (?, ?, ?)').run(prod.id, c.component_id, Number(c.qty));
+  }
+  return { ok: true };
+});
+
+// production orders: planned runs for finished goods
+app.get('/production', { preHandler: [requireAuth, productionGate] }, async (req) => {
+  const rows = db.prepare(`SELECT po.*, p.name AS product_name, p.stock AS product_stock, p.unit_cost
+    FROM production_orders po JOIN products p ON p.id = po.product_id WHERE po.user_id = ? ORDER BY po.id DESC LIMIT 100`).all(req.user.id);
+  for (const r of rows) {
+    r.components = db.prepare(`SELECT c.id, c.component_id, c.qty, p.name AS component_name, p.stock AS component_stock
+      FROM product_components c JOIN products p ON p.id = c.component_id WHERE c.product_id = ?`).all(r.product_id);
+  }
+  const raw = db.prepare("SELECT * FROM products WHERE user_id = ? AND type = 'raw_material' ORDER BY name").all(req.user.id);
+  return { production: rows, raw_materials: raw, enabled: true };
+});
+app.post('/production', { preHandler: [requireAuth, productionGate] }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  const { product_id, qty, note } = req.body || {};
+  const prod = db.prepare('SELECT * FROM products WHERE id = ? AND user_id = ?').get(product_id, req.user.id);
+  if (!prod) return reply.code(404).send({ error: 'Product not found' });
+  const n = Number(qty);
+  if (!(n > 0)) return reply.code(400).send({ error: 'qty must be a positive number' });
+  const info = db.prepare(`INSERT INTO production_orders (user_id, product_id, qty, status, note, created_by)
+    VALUES (?, ?, ?, 'planned', ?, ?)`).run(req.user.id, prod.id, n, note || null, req.user.name || req.user.email);
+  return { ok: true, id: info.lastInsertRowid };
+});
+app.patch('/production/:id/status', { preHandler: [requireAuth, productionGate] }, async (req, reply) => {
+  const o = db.prepare('SELECT * FROM production_orders WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!o) return reply.code(404).send({ error: 'Production order not found' });
+  const next = req.body?.status;
+  if (!['planned', 'in_progress'].includes(next)) return reply.code(400).send({ error: 'status must be planned or in_progress' });
+  db.prepare('UPDATE production_orders SET status = ? WHERE id = ?').run(next, o.id);
+  return { ok: true };
+});
+// complete a production run: deduct raw materials per the recipe, add the finished goods
+app.post('/production/:id/complete', { preHandler: [requireAuth, productionGate] }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  if (!isOps(req.user) && req.user.dept !== 'inventory') return reply.code(403).send({ error: 'Only admin or inventory staff can complete a production run' });
+  const o = db.prepare('SELECT * FROM production_orders WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!o) return reply.code(404).send({ error: 'Production order not found' });
+  if (o.status === 'done') return reply.code(400).send({ error: 'This run is already complete' });
+  const comps = db.prepare('SELECT * FROM product_components WHERE product_id = ?').all(o.product_id);
+  const short = [];
+  for (const c of comps) {
+    const raw = db.prepare('SELECT * FROM products WHERE id = ?').get(c.component_id);
+    if (!raw) continue;
+    const needed = c.qty * o.qty;
+    if (Number(raw.stock) < needed) short.push(`${raw.name} needs ${needed}, has ${raw.stock}`);
+  }
+  if (short.length) return reply.code(400).send({ error: `Not enough raw materials: ${short.join('; ')}` });
+  for (const c of comps) {
+    const raw = db.prepare('SELECT * FROM products WHERE id = ?').get(c.component_id);
+    if (raw) stockMove(req.user.id, raw.id, 'out', c.qty * o.qty, 'production', 'production', o.id, `Consumed for production run #${o.id}`, req.user.staff_id);
+  }
+  stockMove(req.user.id, o.product_id, 'in', o.qty, 'production', 'production', o.id, `Produced in run #${o.id}`, req.user.staff_id);
+  db.prepare('UPDATE production_orders SET status = ? WHERE id = ?').run('done', o.id);
+  return { ok: true };
 });
 
 // movement ledger (last N days, optional direction filter)
@@ -2662,6 +2754,7 @@ app.post('/orders', { preHandler: requireAuth }, async (req, reply) => {
   const staffId = req.user.staff_id || contact.staff_id || null;
   const orderKind = kind === 'custom' ? 'custom' : 'catalog';
   let itemsArr, total;
+  const shortages = [];
   if (orderKind === 'custom') {
     // customized order: free-form description + optional estimate value
     total = Number(amount_ngn) || 0;
@@ -2676,6 +2769,14 @@ app.post('/orders', { preHandler: requireAuth }, async (req, reply) => {
       if (!prod) return reply.code(404).send({ error: `Product ${it.product_id} not found` });
       const price = Number(prod.unit_price) || 0;
       const qty = Number(it.qty) || 0;
+      // order-time stock guard: never let an order silently exceed what's on hand
+      if (qty > Number(prod.stock)) {
+        if (prod.type === 'finished' && productionOn(req.user.id)) {
+          shortages.push({ prod, qty, shortage: qty - Number(prod.stock) });
+        } else {
+          return reply.code(400).send({ error: `Only ${prod.stock} × ${prod.name} in stock. Adjust the quantity or restock first.` });
+        }
+      }
       it.name = prod.name;
       it.price = price;
       it.sku = prod.sku;
@@ -2685,6 +2786,17 @@ app.post('/orders', { preHandler: requireAuth }, async (req, reply) => {
   const info = db.prepare(`INSERT INTO orders (user_id, staff_id, contact_id, items_json, total_ngn, status, note, kind, payment_terms)
     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)`)
     .run(req.user.id, staffId, contact_id, JSON.stringify(itemsArr), total, note || null, orderKind, payment_terms || null);
+  // shortages auto-plan production for orgs with the paid production add-on
+  for (const s of shortages) {
+    db.prepare(`INSERT INTO production_orders (user_id, product_id, qty, status, note, order_id, created_by)
+      VALUES (?, ?, ?, 'planned', ?, ?, ?)`)
+      .run(req.user.id, s.prod.id, s.shortage, `Auto-planned: order #${info.lastInsertRowid} needs ${s.qty} but only ${s.prod.stock} in stock`, info.lastInsertRowid, req.user.name || req.user.email);
+  }
+  if (shortages.length) {
+    notify(req.user.id, null, 'stock_update',
+      `Production planned for ${shortages.length} item(s): orders exceed stock and the Production module has planned the runs.`,
+      { view: 'production' });
+  }
   const rep = staffId ? db.prepare('SELECT name FROM staff WHERE id = ?').get(staffId) : null;
   notify(req.user.id, null, 'order_raised',
     `New order #${info.lastInsertRowid} for ${contact.company || contact.name} (${total.toLocaleString()} naira)${rep ? ' from ' + rep.name : ''} awaits approval.`,
