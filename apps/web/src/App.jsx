@@ -89,6 +89,7 @@ export default function App() {
   const [savedReports, setSavedReports] = useState([]);
   const [teamActivity, setTeamActivity] = useState(null); // {date, rows}
   const [teamReport, setTeamReport] = useState(null); // {summary}
+  const [zuriFeed, setZuriFeed] = useState(null); // inbound admin: Zuri chats + escalations across orgs
   const refreshAlerts = async () => { try { setAlerts((await api('/low-stock-alerts')).alerts || []); } catch { setAlerts([]); } };
   const [interactions, setInteractions] = useState([]); // contact activity log
   const [importOpen, setImportOpen] = useState(false);
@@ -372,6 +373,9 @@ export default function App() {
         try { setBcTemplates((await api('/broadcast-templates')).templates || []); } catch { setBcTemplates([]); }
         try { setBroadcasts((await api('/broadcasts')).broadcasts || []); } catch { setBroadcasts([]); }
       })();
+    }
+    if (token && view === 'dashboard' && jwtPayload()?.id === 1) {
+      (async () => { try { setZuriFeed((await api('/inbound/zuri-feed')).rows || []); } catch { setZuriFeed(null); } })();
     }
     if (token && view === 'reports') {
       (async () => {
@@ -1037,6 +1041,20 @@ export default function App() {
                   <div key={s.id} className="inv-line">
                     <span><b>{s.business_name}</b> · {s.email}</span>
                     <span className="muted" style={{ fontSize: 11 }}>{String(s.created_at || '').slice(0, 10)} · <span className={`chip ${s.email_verified ? 'closed' : 'low'}`}>{s.email_verified ? 'verified' : 'pending'}</span></span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {zuriFeed && zuriFeed.length > 0 && (
+              <div className="card" style={{ background: 'var(--surface-2)' }}>
+                <div className="inv-head">
+                  <h3><Icon name="sparkles" size={14} /> Zuri conversations & escalations</h3>
+                  <button className="btn-ghost sm" onClick={async () => setZuriFeed((await api('/inbound/zuri-feed')).rows || [])}><Icon name="refresh" size={13} /> Refresh</button>
+                </div>
+                {zuriFeed.slice(0, 10).map((r) => (
+                  <div key={r.id} className="inv-line" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 4 }}>
+                    <span><b>{r.business_name || r.email}</b> · <span className={`chip ${r.kind === 'zuri_escalation' ? 'warn' : 'closed'}`}>{r.kind === 'zuri_escalation' ? 'asked for a human' : 'chat'}</span> · <span className="muted" style={{ fontSize: 11 }}>{String(r.created_at || '').slice(0, 16)}</span></span>
+                    <span style={{ fontSize: 12.5, whiteSpace: 'pre-wrap' }}>{String(r.body || '').slice(0, 240)}</span>
                   </div>
                 ))}
               </div>
@@ -3768,12 +3786,20 @@ function SuperAdminApp() {
   const [demoLabel, setDemoLabel] = useState('');
   const [featureOrg, setFeatureOrg] = useState(null); // org id with the feature panel open
   const [signupEmails, setSignupEmails] = useState(null); // email-verification ledger
+  const [zuriChats, setZuriChats] = useState([]); // in-app Zuri conversations across orgs
+  const [zuriSessions, setZuriSessions] = useState([]); // hero-page Zuri chat sessions (grouped)
   const [loaded, setLoaded] = useState(false);
   const load = async () => {
     try {
       const [s, o, a, dl] = await Promise.all([api('/platform/summary'), api('/platform/orgs'), api('/platform/audit'), api('/platform/demo-links')]);
       setSummary(s); setOrgs(o.orgs || []); setAuditRows(a.rows || []); setDemoLinks(dl.links || []);
       api('/platform/signup-emails').then(setSignupEmails).catch(() => {});
+      api('/platform/zuri-chats').then((d) => setZuriChats(d.rows || [])).catch(() => {});
+      api('/zuri/logs').then((d) => {
+        const bySess = {};
+        for (const l of d.logs || []) { (bySess[l.session_id] = bySess[l.session_id] || []).push(l); }
+        setZuriSessions(Object.entries(bySess).map(([sid, rows]) => ({ sid, rows: rows.slice(-6), count: rows.length, last: rows[rows.length - 1] })).slice(0, 20));
+      }).catch(() => {});
     } catch (e) { console.error(e); }
     setLoaded(true);
   };
@@ -3813,6 +3839,28 @@ function SuperAdminApp() {
                 <div key={r.id} className="inv-line">
                   <span><b>{r.email}</b> · {r.org}</span>
                   <span className="muted" style={{ fontSize: 11 }}>{r.event} · {String(r.created_at || '').slice(0, 16)} · <span className={`chip ${r.email_verified ? 'closed' : 'low'}`}>{r.email_verified ? 'verified' : 'pending'}</span>{r.synced ? ' · in sheet' : ' · syncing'}</span>
+                </div>
+              ))}
+            </div>
+            <div className="card">
+              <h3><Icon name="chat" size={15} /> Zuri conversations (in-app)</h3>
+              <p className="muted" style={{ fontSize: 12.5 }}>Every in-app Zuri exchange and escalation across all organizations.</p>
+              {zuriChats.length === 0 && <p className="muted">No in-app conversations yet.</p>}
+              {zuriChats.slice(0, 15).map((r) => (
+                <div key={r.id} className="inv-line" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 4 }}>
+                  <span><b>{r.business_name || r.email}</b> · <span className={`chip ${r.kind === 'zuri_escalation' ? 'warn' : 'closed'}`}>{r.kind === 'zuri_escalation' ? 'escalated' : 'chat'}</span> · <span className="muted" style={{ fontSize: 11 }}>{String(r.created_at || '').slice(0, 16)} · {r.source}</span></span>
+                  <span style={{ fontSize: 12.5, whiteSpace: 'pre-wrap' }}>{String(r.body || '').slice(0, 280)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="card">
+              <h3><Icon name="sparkles" size={15} /> Zuri conversations (hero page)</h3>
+              <p className="muted" style={{ fontSize: 12.5 }}>Website visitors chatting with Zuri before they sign up.</p>
+              {zuriSessions.length === 0 && <p className="muted">No hero-page conversations yet.</p>}
+              {zuriSessions.map((s) => (
+                <div key={s.sid} className="inv-line" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 4 }}>
+                  <span><b>{s.last?.session_id || s.sid}</b> · <span className="muted" style={{ fontSize: 11 }}>{s.count} messages · {String(s.last?.created_at || '').slice(0, 16)}</span></span>
+                  <span style={{ fontSize: 12.5, whiteSpace: 'pre-wrap' }}>{s.rows.slice(-3).map((m) => `${m.who === 'visitor' ? 'Visitor' : m.who === 'human' ? 'Human' : 'Zuri'}: ${m.body}`).join('\n').slice(0, 280)}</span>
                 </div>
               ))}
             </div>
