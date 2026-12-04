@@ -1648,6 +1648,32 @@ const TROUBLESHOOT_INDEX = [
 function zuriOrgReply(message, ctx) {
   const m = String(message || '').toLowerCase();
   const has = (...w) => w.some((x) => m.includes(x));
+  // screen awareness: what page am I on / what can I do here
+  if (has('what screen', 'where am i', 'which page', 'what is this page', 'what is this screen', 'explain this page', 'what can i do here', 'what does this page')) {
+    const guides = {
+      dashboard: "You're on the Dashboard: your KPIs, follow-ups due, quick actions and Zuri's reports. Use the Department pills to jump between sections.",
+      customers: "You're on the Customer Book: every customer, their lead score (Hot/Warm/Cold), balances and the Ledger behind each one. Add, import or open a customer to log interactions.",
+      pipeline: "You're on the Sales Pipeline: every deal by stage (lead to won). Click a customer's name to see the conversation history, use Log to record a call or message, and Advance to move stages.",
+      inbox: "You're on the Inbox: all customer conversations from WhatsApp, Instagram, Messenger, TikTok and Email in one place, plus the support desk for your team.",
+      invoices: "You're on Invoicing: create branded invoices, add VAT, record payments and send payment links. Chasers go out automatically as due dates approach.",
+      orders: "You're on Orders: sales orders with stock checks, approval chain and auto-invoicing on approval.",
+      mail: "You're on Team Chat: # General, your department's channel and direct messages.",
+      production: "You're on Production: recipes (what goes into each product), production runs and auto-planning when orders exceed stock. Runs are blocked until a product's recipe is complete.",
+      inventory: "You're on Inventory: stock in and out, the Products and Raw materials tabs, low-stock alerts with their acknowledge buttons, and the value cards showing what your stock is worth.",
+      followups: "You're on Follow-ups: what's due today, overdue items, broadcast templates and the broadcast queue.",
+      reports: "You're on Reports: AI reports per period, plus team activity and the one-click AI day/week/month summaries.",
+      ads: "You're on Ads Studio: plan campaigns, set budgets and see our 10% fee up front. Live delivery unlocks once your Meta connection is verified.",
+      wallet: "You're on Wallet: your virtual balance and every movement in one ledger.",
+      expenses: "You're on Expenses: record spending by category and see reports by period.",
+      hr: "You're on HR: staff, onboarding, payroll runs, salary advances, pension, HMO and leave.",
+      settings: "You're on Settings: data exports, integrations and your store link.",
+      profile: "You're on your Profile: business details, logo and the checklist that feeds your invoices.",
+    };
+    const key = ctx.view;
+    if (guides[key]) return guides[key];
+    if (ctx.view === 'dashboard' && ctx.dept && ctx.dept !== 'sales') return `You're on the Dashboard, ${ctx.dept} section. The sidebar shows only what your department can access.`;
+    return ctx.view ? `You're on the ${ctx.view} page. Tell me what you're trying to do and I'll walk you through it.` : "I can't see which page you're on right now (the app didn't send it). Ask me what you want to do and I'll guide you.";
+  }
   // identity + brand
   if (has('who are you', 'who is zuri', 'what does zoria mean', 'meaning of zoria', 'what is zoria')) {
     return "I'm Zuri, your AI assistant inside Zoria Access CRM. And the name Zoria means dawn, pronounced Zoh-ree-ah. Together we bring your business into the light of organized systems. Ask me about your numbers, how to do anything here, or your plan.";
@@ -1721,7 +1747,7 @@ function zuriOrgReply(message, ctx) {
 }
 
 app.post('/zuri/org/chat', { preHandler: requireAuth }, async (req, reply) => {
-  const { message } = req.body || {};
+  const { message, view, dept } = req.body || {};
   if (!message) return reply.code(400).send({ error: 'message is required' });
   const uid = req.user.id;
   const m = String(message).toLowerCase();
@@ -1745,6 +1771,8 @@ app.post('/zuri/org/chat', { preHandler: requireAuth }, async (req, reply) => {
     low: db.prepare('SELECT name, stock FROM products WHERE user_id = ? AND stock <= low_stock_at ORDER BY stock ASC LIMIT 5').all(uid),
     followups: db.prepare("SELECT company, name FROM contacts WHERE user_id = ? AND next_followup_date IS NOT NULL AND next_followup_date <= date('now') LIMIT 5").all(uid),
     wallet: db.prepare('SELECT balance_ngn FROM wallets WHERE user_id = ?').get(uid)?.balance_ngn || 0,
+    view: String(view || '').toLowerCase() || null,
+    dept: String(dept || '').toLowerCase() || null,
   };
   const rule = zuriOrgReply(message, ctx);
   if (rule) {
@@ -1754,7 +1782,7 @@ app.post('/zuri/org/chat', { preHandler: requireAuth }, async (req, reply) => {
   let llmReply = null;
   if (process.env.LLM_API_KEY) {
     llmReply = await askLLM(
-      `You are Zuri inside Zoria Access CRM, helping a registered user of the "${ctx.tier}" plan. Their sections: ${ctx.sections.join(', ')}. Keep answers under 70 words, honest, no invented features. You can read their org: ${ctx.contacts} contacts, ${ctx.staff} staff, ${ctx.debtors.length} debtors, ${ctx.unpaid.length} unpaid invoices, ${ctx.low.length} low-stock products, wallet ₦${Number(ctx.wallet).toLocaleString()}. Product facts: pricing ladder Basic ₦13,999/mo (₦5,999 first month), Start ₦24,999, Grow ₦39,999, Scale ₦59,999, yearly saves 9%. "Zoria" means dawn, pronounced Zoh-ree-ah. Every customer balance is traceable in the Ledger with origin notes. New signups must verify their email (link from onboarding@resend.dev, resend from the login screen); the owner sees signups on the Inbound card and the super admin sees everything in the platform console. Every section has an onboarding guide explaining what it does and what is needed. The Sales Pipeline is in the sidebar under Sell. CSV import lives in Customers, CSV export in Settings under Data. If they ask for a human or something you cannot do, tell them you are flagging the team.`,
+      `You are Zuri inside Zoria Access CRM, helping a registered user of the "${ctx.tier}" plan. ${ctx.view ? `They are currently on the ${ctx.view}${ctx.dept ? ' ' + ctx.dept : ''} screen, so frame answers around what they see there.` : ''} Their sections: ${ctx.sections.join(', ')}. Keep answers under 70 words, honest, no invented features. You can read their org: ${ctx.contacts} contacts, ${ctx.staff} staff, ${ctx.debtors.length} debtors, ${ctx.unpaid.length} unpaid invoices, ${ctx.low.length} low-stock products, wallet ₦${Number(ctx.wallet).toLocaleString()}. Product facts: pricing ladder Basic ₦13,999/mo (₦5,999 first month), Start ₦24,999, Grow ₦39,999, Scale ₦59,999, yearly saves 9%. "Zoria" means dawn, pronounced Zoh-ree-ah. Every customer balance is traceable in the Ledger with origin notes. New signups must verify their email (link from onboarding@resend.dev, resend from the login screen); the owner sees signups on the Inbound card and the super admin sees everything in the platform console. Every section has an onboarding guide explaining what it does and what is needed. The Sales Pipeline is in the sidebar under Sell. CSV import lives in Customers, CSV export in Settings under Data. If they ask for a human or something you cannot do, tell them you are flagging the team.`,
       `User: ${message}`,
     );
   }
