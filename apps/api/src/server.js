@@ -877,6 +877,18 @@ app.put('/tickets/:id', { preHandler: requireAuth }, async (req, reply) => {
   return { ticket: db.prepare('SELECT * FROM tickets WHERE id = ?').get(req.params.id) };
 });
 
+app.post('/tickets/:id/reply', { preHandler: requireAuth }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  const t = db.prepare('SELECT * FROM tickets WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!t) return reply.code(404).send({ error: 'Ticket not found' });
+  const body = String(req.body?.body || '').trim().slice(0, 500);
+  if (!body) return reply.code(400).send({ error: 'Reply text is required' });
+  const who = req.user.staff_name || req.user.name || 'Support';
+  const next = `${t.body || ''}\n[Reply · ${who}] ${body}`;
+  db.prepare('UPDATE tickets SET body = ?, status = ? WHERE id = ?').run(next, t.status === 'open' ? 'pending' : t.status, t.id);
+  return { ticket: db.prepare('SELECT * FROM tickets WHERE id = ?').get(t.id) };
+});
+
 app.delete('/tickets/:id', { preHandler: requireAuth }, async (req, reply) => {
   const existing = db.prepare('SELECT id FROM tickets WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
   if (!existing) return reply.code(404).send({ error: 'Ticket not found' });
@@ -1658,7 +1670,7 @@ function zuriOrgReply(message, ctx) {
       dashboard: "You're on the Dashboard: your KPIs, follow-ups due, quick actions and Zuri's reports. Use the Department pills to jump between sections.",
       customers: "You're on the Customer Book: every customer, their lead score (Hot/Warm/Cold), balances and the Ledger behind each one. Add, import or open a customer to log interactions.",
       pipeline: "You're on the Sales Pipeline: every deal by stage (lead to won). Click a customer's name to see the conversation history, use Log to record a call or message, and Advance to move stages.",
-      inbox: "You're on the Inbox: all customer conversations from WhatsApp, Instagram, Messenger, TikTok and Email in one place, plus the support desk for your team.",
+      inbox: "You're on the Inbox: all customer conversations from WhatsApp, Instagram, Messenger, TikTok and Email in one place, plus the support desk for your team. The owner also has a Zuri tab where every 'talk to a human' request lands as a ticket.",
       invoices: "You're on Invoicing: create branded invoices, add VAT, record payments and send payment links. Chasers go out automatically as due dates approach.",
       orders: "You're on Orders: sales orders with stock checks, approval chain and auto-invoicing on approval.",
       mail: "You're on Team Chat: # General, your department's channel and direct messages.",
