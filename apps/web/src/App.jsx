@@ -561,8 +561,8 @@ export default function App() {
     const p = await api('/products');
     setProducts(p.products); setStockValue(p.stock_value); setLowCount(p.low_count);
   };
-  const openNewProduct = () => {
-    setProdForm({ id: null, name: '', sku: '', category: 'Emulsion', stock: 0, low_stock_at: 5, unit_cost: 0, unit_price: 0, type: 'finished' });
+  const openNewProduct = (type = 'finished') => {
+    setProdForm({ id: null, name: '', sku: '', category: type === 'raw_material' ? 'Raw material' : 'Emulsion', stock: 0, low_stock_at: 5, unit_cost: 0, unit_price: 0, type });
     setProdView('form');
   };
   const openEditProduct = (p) => {
@@ -1240,7 +1240,7 @@ export default function App() {
 
             {dept === 'inventory' && (prodView === 'form' && prodForm ? (
               <div className="card">
-                <h3>{prodForm.id ? 'Edit product' : 'Add product'}</h3>
+                <h3>{prodForm.id ? 'Edit product' : (prodForm.type === 'raw_material' ? 'Add raw material' : 'Add product')}</h3>
                 <label className="inv-label">Product name</label>
                 <input placeholder="e.g. Emulsion Paint, Ocean Blue 20L" value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} />
                 <div className="inv-item-row">
@@ -1328,7 +1328,7 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="card">
-                    <div className="inv-head"><h3><Icon name="package" size={14} /> Inventory</h3><div><button className="btn-ghost sm" onClick={() => setStockInForm({ product_id: '', qty: 1, note: '' })}><Icon name="down" size={14} /> Stock in</button> <button className="btn-primary sm" onClick={openNewProduct}>+ Add product</button></div></div>
+                    <div className="inv-head"><h3><Icon name="package" size={14} /> Inventory</h3><div><button className="btn-ghost sm" onClick={() => setStockInForm({ product_id: '', qty: 1, note: '' })}><Icon name="down" size={14} /> Stock in</button> <button className="btn-primary sm" onClick={() => openNewProduct(invTypeFilter === 'raw_material' ? 'raw_material' : 'finished')}>+ Add {invTypeFilter === 'raw_material' ? 'raw material' : 'product'}</button></div></div>
                     {alerts.filter((a) => !a.ack).length > 0 && (
                       <div className="pay-block" style={{ marginBottom: 10 }}>
                         <b>🚨 Open low-stock alerts ({alerts.filter((a) => !a.ack).length})</b>
@@ -1416,7 +1416,7 @@ export default function App() {
 
             {dept === 'product' && (prodView === 'form' && prodForm ? (
               <div className="card">
-                <h3>{prodForm.id ? 'Edit product' : 'Add product'}</h3>
+                <h3>{prodForm.id ? 'Edit product' : (prodForm.type === 'raw_material' ? 'Add raw material' : 'Add product')}</h3>
                 <label className="inv-label">Product name</label>
                 <input placeholder="e.g. Emulsion Paint, Ocean Blue 20L" value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} />
                 <div className="inv-item-row">
@@ -2135,11 +2135,22 @@ export default function App() {
                     </select>
                     <input type="number" placeholder="Quantity to produce" value={prodRunForm.qty || ''} onChange={(e) => setProdRunForm({ ...prodRunForm, qty: e.target.value })} />
                     <input placeholder="Note (optional)" value={prodRunForm.note || ''} onChange={(e) => setProdRunForm({ ...prodRunForm, note: e.target.value })} />
-                    <button className="btn-primary sm" onClick={async () => {
-                      if (!prodRunForm.product_id || !(Number(prodRunForm.qty) > 0)) { alert('Pick a product and a quantity.'); return; }
-                      await api('/production', { method: 'POST', body: JSON.stringify({ product_id: Number(prodRunForm.product_id), qty: Number(prodRunForm.qty), note: prodRunForm.note }) });
-                      setProdRunForm(null); refreshProd();
-                    }}><Icon name="check" size={13} /> Plan run</button>
+                    {(() => {
+                      const recipe = prodRunForm.product_id ? ((prodData?.recipes || {})[prodRunForm.product_id] || []) : [];
+                      const missing = prodRunForm.product_id && recipe.length === 0;
+                      return (
+                        <>
+                          {missing && <span className="chip low" style={{ width: '100%' }}>⚠️ Recipe for this product is not complete. Production cannot run: add the raw materials and quantities below first.</span>}
+                          <button className="btn-primary sm" disabled={missing} style={missing ? { opacity: 0.5 } : {}} onClick={async () => {
+                            if (!prodRunForm.product_id || !(Number(prodRunForm.qty) > 0)) { alert('Pick a product and a quantity.'); return; }
+                            try {
+                              await api('/production', { method: 'POST', body: JSON.stringify({ product_id: Number(prodRunForm.product_id), qty: Number(prodRunForm.qty), note: prodRunForm.note }) });
+                              setProdRunForm(null); refreshProd();
+                            } catch (err) { alert(err.message); }
+                          }}><Icon name="check" size={13} /> Plan run</button>
+                        </>
+                      );
+                    })()}
                     <button className="btn-ghost sm" onClick={() => setProdRunForm(null)}>Cancel</button>
                   </div>
                 ) : (
