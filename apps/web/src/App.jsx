@@ -90,6 +90,7 @@ export default function App() {
   const [teamActivity, setTeamActivity] = useState(null); // {date, rows}
   const [teamReport, setTeamReport] = useState(null); // {summary}
   const [zuriFeed, setZuriFeed] = useState(null); // inbound admin: Zuri chats + escalations across orgs
+  const [zuriFeedOpen, setZuriFeedOpen] = useState(false);
   const refreshAlerts = async () => { try { setAlerts((await api('/low-stock-alerts')).alerts || []); } catch { setAlerts([]); } };
   const [interactions, setInteractions] = useState([]); // contact activity log
   const [importOpen, setImportOpen] = useState(false);
@@ -1046,17 +1047,28 @@ export default function App() {
               </div>
             )}
             {zuriFeed && zuriFeed.length > 0 && (
-              <div className="card" style={{ background: 'var(--surface-2)' }}>
-                <div className="inv-head">
-                  <h3><Icon name="sparkles" size={14} /> Zuri conversations & escalations</h3>
-                  <button className="btn-ghost sm" onClick={async () => setZuriFeed((await api('/inbound/zuri-feed')).rows || [])}><Icon name="refresh" size={13} /> Refresh</button>
-                </div>
-                {zuriFeed.slice(0, 10).map((r) => (
-                  <div key={r.id} className="inv-line" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 4 }}>
-                    <span><b>{r.business_name || r.email}</b> · <span className={`chip ${r.kind === 'zuri_escalation' ? 'warn' : 'closed'}`}>{r.kind === 'zuri_escalation' ? 'asked for a human' : 'chat'}</span> · <span className="muted" style={{ fontSize: 11 }}>{String(r.created_at || '').slice(0, 16)}</span></span>
-                    <span style={{ fontSize: 12.5, whiteSpace: 'pre-wrap' }}>{String(r.body || '').slice(0, 240)}</span>
+              <div className="card" style={{ background: 'var(--surface-2)', cursor: 'pointer' }} onClick={() => setZuriFeedOpen(!zuriFeedOpen)}>
+                {!zuriFeedOpen ? (
+                  <div className="inv-line" style={{ justifyContent: 'space-between' }}>
+                    <span><Icon name="sparkles" size={14} /> <b>Zuri</b> · {zuriFeed.filter((r) => r.kind !== 'zuri_escalation').length} conversations · {zuriFeed.filter((r) => r.kind === 'zuri_escalation').length} escalations</span>
+                    <span className={`chip ${zuriFeed.some((r) => r.kind === 'zuri_escalation') ? 'warn' : 'closed'}`}>{zuriFeed.some((r) => r.kind === 'zuri_escalation') ? 'needs attention' : 'all clear'}</span>
                   </div>
-                ))}
+                ) : (
+                  <>
+                    <div className="inv-head" onClick={(e) => e.stopPropagation()}>
+                      <h3><Icon name="sparkles" size={14} /> Zuri conversations & escalations</h3>
+                      <button className="btn-ghost sm" onClick={async (e) => { e.stopPropagation(); setZuriFeed((await api('/inbound/zuri-feed')).rows || []); }}><Icon name="refresh" size={13} /> Refresh</button>
+                    </div>
+                    {zuriFeed.slice(0, 10).map((r) => (
+                      <div key={r.id} className="inv-line" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 4, ...(r.kind === 'zuri_escalation' ? { background: 'var(--danger-soft, #fdeaea)', borderRadius: 8, padding: 8, cursor: 'pointer' } : {}) }}
+                        onClick={r.kind === 'zuri_escalation' ? () => setView('inbox') : undefined}>
+                        <span><b>{r.business_name || r.email}</b> · <span className={`chip ${r.kind === 'zuri_escalation' ? 'warn' : 'closed'}`}>{r.kind === 'zuri_escalation' ? 'asked for a human · reply in inbox' : 'chat'}</span> · <span className="muted" style={{ fontSize: 11 }}>{String(r.created_at || '').slice(0, 16)}</span></span>
+                        <span style={{ fontSize: 12.5, whiteSpace: 'pre-wrap' }}>{String(r.body || '').slice(0, 240)}</span>
+                      </div>
+                    ))}
+                    <p className="muted" style={{ fontSize: 11, marginTop: 6 }}>Red rows asked for a human: click one to open the Inbox and reply. Click the card to collapse.</p>
+                  </>
+                )}
               </div>
             )}
             <div className="dept-pills">
@@ -1248,6 +1260,7 @@ export default function App() {
                       <div className="ticket-info">
                         <b>{t.subject}</b>
                         <span>{t.company || t.name || 'General'} · {t.created_at}</span>
+                        {t.body && <span style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>{String(t.body).slice(0, 220)}</span>}
                       </div>
                       <span className={`chip ${t.status}`}>{t.status}</span>
                       <span className={`chip pri-${t.priority}`}>{t.priority}</span>
