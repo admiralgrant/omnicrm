@@ -3723,6 +3723,7 @@ app.get('/platform/summary', { preHandler: [requireAuth, platformOnly] }, async 
     staff: count('SELECT COUNT(*) c FROM staff'),
     contacts: count('SELECT COUNT(*) c FROM contacts'),
     invoices_paid_value: sum('SELECT COALESCE(SUM(ngn_total),0) v FROM invoices WHERE status = \'paid\''),
+    fees_earned_total: sum("SELECT COALESCE(SUM(CASE WHEN fee > 0 AND status = 'paid' THEN (ngn_total || total) * (fee * 1.0 / (total + fee)) ELSE 0 END), 0) v FROM invoices"),
     wallet_balances: sum('SELECT COALESCE(SUM(balance_ngn),0) v FROM wallets'),
     ai_calls_today: count("SELECT COUNT(*) c FROM ai_audit WHERE created_at >= date('now')"),
   };
@@ -3736,6 +3737,7 @@ app.get('/platform/orgs', { preHandler: [requireAuth, platformOnly] }, async (re
       contacts: db.prepare('SELECT COUNT(*) AS c FROM contacts WHERE user_id = ?').get(o.id).c,
       invoices: db.prepare('SELECT COUNT(*) AS c FROM invoices WHERE user_id = ?').get(o.id).c,
       features: orgFeatures(o.id),
+      fees_earned_ngn: Math.round(db.prepare("SELECT COALESCE(SUM(CASE WHEN fee > 0 AND status = 'paid' THEN (ngn_total || total) * (fee * 1.0 / (total + fee)) ELSE 0 END), 0) AS v FROM invoices WHERE user_id = ?").get(o.id).v),
     }));
   return { orgs };
 });
