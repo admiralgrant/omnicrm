@@ -3774,6 +3774,14 @@ const audit = (adminId, action, targetId, detail) => {
     .run(adminId, action, targetId || null, detail || null);
 };
 
+// platform console: in-app Zuri conversations across every org + escalations
+app.get('/platform/zuri-chats', { preHandler: [requireAuth, platformOnly] }, async (req) => {
+  const rows = db.prepare(`SELECT a.id, a.kind, a.body, a.source, a.created_at, u.email, u.business_name
+    FROM ai_audit a JOIN users u ON u.id = a.user_id
+    WHERE a.kind IN ('zuri_org', 'zuri_escalation') ORDER BY a.id DESC LIMIT 60`).all();
+  return { rows };
+});
+
 app.get('/platform/summary', { preHandler: [requireAuth, platformOnly] }, async (req) => {
   const count = (sql) => db.prepare(sql).get().c;
   const sum = (sql) => db.prepare(sql).get().v || 0;
