@@ -109,6 +109,8 @@ export default function App() {
   const [composer, setComposer] = useState('');
   const [products, setProducts] = useState([]);
   const [stockValue, setStockValue] = useState(0);
+  const [rawValue, setRawValue] = useState(0);
+  const [sellValue, setSellValue] = useState(0);
   const [lowCount, setLowCount] = useState(0);
   const [tickets, setTickets] = useState([]);
   const [ticketCounts, setTicketCounts] = useState({ open: 0, pending: 0, closed: 0 });
@@ -238,7 +240,7 @@ export default function App() {
         // fx rates load on their own so a slow external rate fetch can never freeze login
         api('/fx').then(setFx).catch(() => setFx(null));
         setDash(d.kpis); setContacts(c.contacts); setFollowups(f.followups); setThreads(t.threads);
-        setProducts(p.products); setStockValue(p.stock_value); setLowCount(p.low_count);
+        setProducts(p.products); setStockValue(p.stock_value); setLowCount(p.low_count); setRawValue(p.raw_value); setSellValue(p.sell_value);
         setTickets(tk.tickets); setTicketCounts(tk.counts);
         setInvoices(iv.invoices); setInvCounts(iv.counts); setReceivables(iv.receivables);
         setFeedback(fb.feedback); setPipeline(pl); setAccount(ac);
@@ -559,14 +561,14 @@ export default function App() {
   };
   const refreshProducts = async () => {
     const p = await api('/products');
-    setProducts(p.products); setStockValue(p.stock_value); setLowCount(p.low_count);
+    setProducts(p.products); setStockValue(p.stock_value); setLowCount(p.low_count); setRawValue(p.raw_value); setSellValue(p.sell_value);
   };
   const openNewProduct = (type = 'finished') => {
-    setProdForm({ id: null, name: '', sku: '', category: type === 'raw_material' ? 'Raw material' : 'Emulsion', stock: 0, low_stock_at: 5, unit_cost: 0, unit_price: 0, type });
+    setProdForm({ id: null, name: '', sku: '', category: type === 'raw_material' ? 'Raw material' : 'Emulsion', stock: 0, low_stock_at: 5, unit_cost: 0, unit_price: 0, type, unit_of_measure: type === 'raw_material' ? 'liter' : 'piece' });
     setProdView('form');
   };
   const openEditProduct = (p) => {
-    setProdForm({ id: p.id, name: p.name, sku: p.sku || '', category: p.category, stock: p.stock, low_stock_at: p.low_stock_at, unit_cost: p.unit_cost, unit_price: p.unit_price, type: p.type || 'finished' });
+    setProdForm({ id: p.id, name: p.name, sku: p.sku || '', category: p.category, stock: p.stock, low_stock_at: p.low_stock_at, unit_cost: p.unit_cost, unit_price: p.unit_price, type: p.type || 'finished', unit_of_measure: p.unit_of_measure || '' });
     setProdView('form');
   };
   const saveProduct = async () => {
@@ -1272,6 +1274,13 @@ export default function App() {
                 </div>
                 <div className="inv-item-row">
                   <div className="inv-field">
+                    <label className="inv-label">Unit of measure</label>
+                    <select value={prodForm.unit_of_measure || ''} onChange={(e) => setProdForm({ ...prodForm, unit_of_measure: e.target.value })}>
+                      <option value="">Pick a unit</option>
+                      {['piece','pair','set','liter','kg','gram','ton','meter','cm','feet','yard','square meter','drum','bag','carton','box','roll','bucket','can','tin','gallon','pack','tray','sack'].map((u) => <option key={u} value={u}>{u}</option>)}
+                    </select>
+                  </div>
+                  <div className="inv-field">
                     <label className="inv-label">Unit cost (₦)</label>
                     <input type="number" min="0" placeholder="What it costs you" value={prodForm.unit_cost} onChange={(e) => setProdForm({ ...prodForm, unit_cost: e.target.value })} />
                   </div>
@@ -1290,6 +1299,8 @@ export default function App() {
               <>
                 <div className="kpis">
                   <div className="kpi"><div className="label">Stock value (cost)</div><div className="value">{fmt(stockValue)}</div></div>
+                  <div className="kpi"><div className="label">Stock value (price)</div><div className="value">{fmt(sellValue)}</div></div>
+                  <div className="kpi"><div className="label">Raw material value (cost)</div><div className="value">{fmt(rawValue)}</div></div>
                   <div className="kpi"><div className="label">Low-stock alerts</div><div className="value">{lowCount}</div></div>
                   <div className="kpi"><div className="label">SKUs tracked</div><div className="value">{products.length}</div></div>
                 </div>
@@ -1351,7 +1362,7 @@ export default function App() {
                         <div className="thread-ava"><Icon name="package" size={14} /></div>
                         <div className="thread-info">
                           <b>{p.name}{(p.type || 'finished') === 'raw_material' && <span className="chip low" style={{ marginLeft: 6 }}>raw</span>}</b>
-                          <span>{p.sku} · {p.category} · alert at {p.low_stock_at}</span>
+                          <span>{p.sku} · {p.category}{p.unit_of_measure ? ` · per ${p.unit_of_measure}` : ''} · alert at {p.low_stock_at}</span>
                         </div>
                         <div className="inv-right">
                           <div className="inv-amt">{p.stock} units</div>
@@ -1447,6 +1458,13 @@ export default function App() {
                   </div>
                 </div>
                 <div className="inv-item-row">
+                  <div className="inv-field">
+                    <label className="inv-label">Unit of measure</label>
+                    <select value={prodForm.unit_of_measure || ''} onChange={(e) => setProdForm({ ...prodForm, unit_of_measure: e.target.value })}>
+                      <option value="">Pick a unit</option>
+                      {['piece','pair','set','liter','kg','gram','ton','meter','cm','feet','yard','square meter','drum','bag','carton','box','roll','bucket','can','tin','gallon','pack','tray','sack'].map((u) => <option key={u} value={u}>{u}</option>)}
+                    </select>
+                  </div>
                   <div className="inv-field">
                     <label className="inv-label">Unit cost (₦)</label>
                     <input type="number" min="0" placeholder="What it costs you" value={prodForm.unit_cost} onChange={(e) => setProdForm({ ...prodForm, unit_cost: e.target.value })} />
