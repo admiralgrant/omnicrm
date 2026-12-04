@@ -1597,6 +1597,17 @@ app.get('/platform/signup-emails', { preHandler: requireAuth }, async (req, repl
 const HOW_TO_INDEX = {
   'add customer': "Customers → + Add customer. If they owe you money, enter it with a note saying where the debt came from, it becomes a permanent ledger entry.",
   'add product': "Dashboard → Departments → Products → + Add product. Products power your invoices and inventory.",
+  'unit of measure': "Every item has a Unit of measure dropdown beside its cost: liter, kg, gram, drum, bag, square meter, meter, cm, feet, piece, pair, set, and more. Pick the unit you buy and count that item in, and it shows on your rows as 'per drum' or 'per liter' so stock numbers always mean something real.",
+  'unit measurement': "Every item has a Unit of measure dropdown beside its cost: liter, kg, gram, drum, bag, square meter, meter, cm, feet, piece, pair, set, and more. Pick the unit you buy and count that item in, and it shows on your rows as 'per drum' or 'per liter' so stock numbers always mean something real.",
+  'unit cost': "Unit cost is what one unit of an item costs YOU to buy or make. Unit price is what you sell one unit for. Your margin is the difference. Both live on the item's form.",
+  'stock value': "Inventory shows three value cards. Stock value (cost): everything you hold valued at what it cost you. Stock value (price): finished goods valued at selling price. Raw material value (cost): only your raw materials at cost. Together they show the worth of what you have at a glance.",
+  'stock value and raw material': "The difference: Stock value (cost) prices EVERYTHING you hold at what it cost you. Stock value (price) prices your finished goods at what you sell them for. Raw material value (cost) covers only your raw materials, at cost. Together they show the worth of what you have at a glance.",
+  'what is my stock worth': "Open Inventory and look at the three value cards at the top: Stock value (cost), Stock value (price) and Raw material value (cost). They update with every stock movement.",
+  'raw material': "Raw materials are the inputs you buy to make your finished products: resin and pigment for paint, fabric and thread for fashion, ingredients for catering, leather and soles for shoes. They live under the Raw materials tab in Inventory, each with its own minimum level and alerts. Finished products are what you actually sell.",
+  'recipe': "A recipe is the list of raw materials and quantities that make one unit of a finished product. Set it in Production under Recipes. Production cannot run until a product's recipe is complete.",
+  'production': "Production is the paid add-on for makers and manufacturers. It gives you recipes, production runs, and automatic planning when an order needs more than you have in stock. If you can see it but it is locked, your organization has not had it switched on yet, ask the Zoria team.",
+  'production blocked': "Production is blocked for a product when its recipe is not complete. Open Production, edit the recipe, add every raw material with its quantity, then plan the run again.",
+  'production run': "A production run is one batch of a finished product you plan to make. Plan it in Production, mark it in progress while making, and Complete when done: raw materials are deducted and finished stock is added automatically.",
   'invoice': "Invoicing → + New Invoice. Pick a customer and products, VAT is optional, then share the pay link.",
   'payment': "Open the invoice → Payments → Record a payment. Accounts confirms it and the ledger credits automatically.",
   'import': "Customers → Import. Paste CSV rows (name,company,phone,email,tags,debt_ngn,debt_note).",
@@ -1663,7 +1674,7 @@ function zuriOrgReply(message, ctx) {
   if (has('unpaid', 'not paid', 'pending invoice', 'receivable')) {
     return ctx.unpaid.length ? `You have ${ctx.unpaid.length} unpaid invoice(s): ${ctx.unpaid.slice(0, 5).map((i) => `${i.number} (₦${Number(i.ngn_total || i.total).toLocaleString()})`).join(', ')}.` : 'No unpaid invoices.';
   }
-  if (has('stock', 'inventory level', 'low stock')) {
+  if (has('stock', 'inventory level', 'low stock') && !has('value', 'worth', 'measure')) {
     return ctx.low.length ? `Low stock: ${ctx.low.slice(0, 5).map((p) => `${p.name} (${p.stock} left)`).join(', ')}.` : 'No products are low on stock.';
   }
   if (has('follow', 'due today')) {
@@ -1701,9 +1712,10 @@ function zuriOrgReply(message, ctx) {
   if (has('why can', 'cannot', "can't", 'not see', 'missing', 'where is', 'upgrade')) {
     return `Your ${ctx.tier} plan includes: ${ctx.sections.join(', ')}. Anything else needs an upgrade. Caps: ${ctx.staff} of ${ctx.staffCap || 'unlimited'} staff, ${ctx.contacts} of ${ctx.contactCap || 'unlimited'} contacts.`;
   }
-  // how-do-I
-  for (const [key, answer] of Object.entries(HOW_TO_INDEX)) {
-    if (m.includes(key)) return answer;
+  // how-do-I (longest/most specific keys first so 'production blocked' beats 'production')
+  const howKeys = Object.keys(HOW_TO_INDEX).sort((a, b) => b.length - a.length);
+  for (const key of howKeys) {
+    if (m.includes(key)) return HOW_TO_INDEX[key];
   }
   return null;
 }
