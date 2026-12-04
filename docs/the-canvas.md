@@ -34,7 +34,7 @@
 
 ### Inventory & Manufacturing
 - Stock ledger with auto-deduction at delivery/payment
-- Raw materials vs finished products with filter tabs and "raw" chips; the tab you are on drives the button: Products shows "+ Add product", Raw materials shows "+ Add raw material" and creates it typed correctly
+- Raw materials vs finished products with filter tabs and "raw" chips; the tab you are on drives the button: Products shows "+ Add product", Raw materials shows "+ Add raw material" and creates it typed correctly. Unit of measure dropdown on every item (liter, kg, drum, square meter, meter, cm, feet, bag, piece, etc.) shown beside the cost; inventory value cards show Stock value (cost), Stock value (price) and Raw material value (cost) at a glance
 - Active low-stock alerts: fires the moment stock crosses below minimum, posts into the department Team Chat channel (# Inventory for raw materials, # Sales for finished goods), notifies department staff + owner, reminds every 3 hours until acknowledged or stock recovers
 - Inventory Updates icon: daily 8am company-wide AI digest (separate from general bell)
 - Production module (PAID ADD-ON): recipes (BOM), production runs, auto-planning from orders that exceed stock, completion deducts raw materials and adds finished goods. Recipe-complete gate: a run cannot be planned (and auto-planning is blocked with a notification naming the product) until the full recipe of raw materials and quantities exists
