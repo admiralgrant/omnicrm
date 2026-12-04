@@ -2305,7 +2305,10 @@ app.get('/production', { preHandler: [requireAuth, productionGate] }, async (req
       FROM product_components c JOIN products p ON p.id = c.component_id WHERE c.product_id = ?`).all(r.product_id);
   }
   const raw = db.prepare("SELECT * FROM products WHERE user_id = ? AND type = 'raw_material' ORDER BY name").all(req.user.id);
-  return { production: rows, raw_materials: raw, enabled: true };
+  const allRecipes = db.prepare('SELECT * FROM product_components WHERE product_id IN (SELECT id FROM products WHERE user_id = ? AND type = \'finished\')').all(req.user.id);
+  const recipes = {};
+  for (const rc of allRecipes) { (recipes[rc.product_id] = recipes[rc.product_id] || []).push(rc); }
+  return { production: rows, raw_materials: raw, recipes, enabled: true };
 });
 app.post('/production', { preHandler: [requireAuth, productionGate] }, async (req, reply) => {
   if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
@@ -2314,6 +2317,11 @@ app.post('/production', { preHandler: [requireAuth, productionGate] }, async (re
   if (!prod) return reply.code(404).send({ error: 'Product not found' });
   const n = Number(qty);
   if (!(n > 0)) return reply.code(400).send({ error: 'qty must be a positive number' });
+  // production cannot run unless the recipe (all raw materials + quantities) is complete
+  const comps = db.prepare('SELECT * FROM product_components WHERE product_id = ?').all(prod.id).filter((c) => Number(c.qty) > 0);
+  if (!comps.length) {
+    return reply.code(400).send({ error: `Recipe for ${prod.name} is not complete. Add the raw materials and quantities first, then plan the run. Production cannot run without it.` });
+  }
   const info = db.prepare(`INSERT INTO production_orders (user_id, product_id, qty, status, note, created_by)
     VALUES (?, ?, ?, 'planned', ?, ?)`).run(req.user.id, prod.id, n, note || null, req.user.name || req.user.email);
   return { ok: true, id: info.lastInsertRowid };
@@ -3228,15 +3236,25 @@ app.post('/orders', { preHandler: requireAuth }, async (req, reply) => {
   const info = db.prepare(`INSERT INTO orders (user_id, staff_id, contact_id, items_json, total_ngn, status, note, kind, payment_terms)
     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)`)
     .run(req.user.id, staffId, contact_id, JSON.stringify(itemsArr), total, note || null, orderKind, payment_terms || null);
-  // shortages auto-plan production for orgs with the paid production add-on
+  // shortages auto-plan production for orgs with the paid production add-on, but only when the recipe is complete
+  const autoPlanned = [];
+  const blockedShort = [];
   for (const s of shortages) {
+    const comps = db.prepare('SELECT * FROM product_components WHERE product_id = ?').all(s.prod.id).filter((c) => Number(c.qty) > 0);
+    if (!comps.length) { blockedShort.push(s.prod.name); continue; }
     db.prepare(`INSERT INTO production_orders (user_id, product_id, qty, status, note, order_id, created_by)
       VALUES (?, ?, ?, 'planned', ?, ?, ?)`)
       .run(req.user.id, s.prod.id, s.shortage, `Auto-planned: order #${info.lastInsertRowid} needs ${s.qty} but only ${s.prod.stock} in stock`, info.lastInsertRowid, req.user.name || req.user.email);
+    autoPlanned.push(s.prod.name);
   }
-  if (shortages.length) {
+  if (autoPlanned.length) {
     notify(req.user.id, null, 'stock_update',
-      `Production planned for ${shortages.length} item(s): orders exceed stock and the Production module has planned the runs.`,
+      `Production planned for ${autoPlanned.length} item(s): orders exceed stock and the Production module has planned the runs.`,
+      { view: 'production' });
+  }
+  if (blockedShort.length) {
+    notify(req.user.id, null, 'stock_update',
+      `⚠️ Production BLOCKED for: ${blockedShort.join(', ')}. The recipe is not complete (raw materials and quantities missing), so a run cannot be planned. Complete the recipe in Production, then plan the run.`,
       { view: 'production' });
   }
   const rep = staffId ? db.prepare('SELECT name FROM staff WHERE id = ?').get(staffId) : null;
