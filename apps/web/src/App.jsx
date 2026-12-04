@@ -610,7 +610,7 @@ export default function App() {
     if (!text || !text.trim()) return;
     setZuriOrg((z) => [...z, { who: 'me', text }]);
     try {
-      const d = await api('/zuri/org/chat', { method: 'POST', body: JSON.stringify({ message: text }) });
+      const d = await api('/zuri/org/chat', { method: 'POST', body: JSON.stringify({ message: text, view: view || null, dept: dept || null }) });
       setZuriOrg((z) => [...z, { who: 'zuri', text: d.reply }]);
     } catch (e) {
       setZuriOrg((z) => [...z, { who: 'zuri', text: 'I had trouble answering that. Try again or say "talk to a human".' }]);
