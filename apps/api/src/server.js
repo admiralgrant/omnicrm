@@ -1446,15 +1446,26 @@ app.get('/ai/report', { preHandler: requireAuth }, async (req, reply) => {
 
 // ---- account section ----
 app.get('/account', { preHandler: requireAuth }, async (req) => {
-  const u = db.prepare('SELECT id, name, email, business_name, created_at FROM users WHERE id = ?').get(req.user.id);
+  const u = db.prepare('SELECT id, name, email, business_name, address, phone, account_number, bank_name, logo, created_at FROM users WHERE id = ?').get(req.user.id);
   const invs = db.prepare('SELECT * FROM invoices WHERE user_id = ?').all(req.user.id);
   const feesEarned = invs.filter((i) => i.status === 'paid' && i.fee > 0)
     .reduce((s, i) => s + (i.ngn_total || i.total) * (i.fee / (i.total + i.fee)), 0);
   const receivables = invs.filter((i) => i.status === 'sent' || i.status === 'overdue').reduce((s, i) => s + (i.ngn_total || i.total), 0);
   const paidTotal = invs.filter((i) => i.status === 'paid').reduce((s, i) => s + (i.ngn_total || i.total), 0);
+  const checklist = [
+    { key: 'logo', label: 'Upload your logo', hint: 'Shows on every invoice', done: !!u.logo },
+    { key: 'business_name', label: 'Company name', hint: 'Printed on invoices', done: !!u.business_name },
+    { key: 'email', label: 'Email address', hint: 'Where receipts and reminders go', done: !!u.email },
+    { key: 'phone', label: 'Phone number', hint: 'Customers can reach you', done: !!u.phone },
+    { key: 'address', label: 'Business address', hint: 'Printed on invoices', done: !!u.address },
+    { key: 'bank_name', label: 'Bank name', hint: 'Where customers pay into', done: !!u.bank_name },
+    { key: 'account_number', label: 'Account number', hint: 'Printed on your invoices', done: !!u.account_number },
+  ];
   return {
     user: { name: u.name, email: u.email, business_name: u.business_name, member_since: u.created_at },
     plan: 'Starter (free)',
+    profile_checklist: checklist,
+    profile_complete: checklist.every((i) => i.done),
     billing: {
       fees_earned_ngn: Math.round(feesEarned),
       receivables_ngn: Math.round(receivables),
