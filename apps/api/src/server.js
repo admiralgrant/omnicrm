@@ -1609,6 +1609,8 @@ const HOW_TO_INDEX = {
   'recipe': "A recipe is the list of raw materials and quantities that make one unit of a finished product. Set it in Production under Recipes. Production cannot run until a product's recipe is complete.",
   'production': "Production is the paid add-on for makers and manufacturers. It gives you recipes, production runs, and automatic planning when an order needs more than you have in stock. If you can see it but it is locked, your organization has not had it switched on yet, ask the Zoria team.",
   'production blocked': "Production is blocked for a product when its recipe is not complete. Open Production, edit the recipe, add every raw material with its quantity, then plan the run again.",
+  'escalation': "When you ask Zuri for a human, your question becomes a high-priority ticket in the support team's inbox immediately. The team will reach you in the app. Keep asking me questions meanwhile.",
+  'human': "When you ask Zuri for a human, your question becomes a high-priority ticket in the support team's inbox immediately. The team will reach you in the app. Keep asking me questions meanwhile.",
   'production run': "A production run is one batch of a finished product you plan to make. Plan it in Production, mark it in progress while making, and Complete when done: raw materials are deducted and finished stock is added automatically.",
   'invoice': "Invoicing → + New Invoice. Pick a customer and products, VAT is optional, then share the pay link.",
   'payment': "Open the invoice → Payments → Record a payment. Accounts confirms it and the ledger credits automatically.",
