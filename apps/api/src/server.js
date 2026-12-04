@@ -810,15 +810,17 @@ app.get('/products', { preHandler: requireAuth }, async (req) => {
   const rows = db.prepare('SELECT * FROM products WHERE user_id = ? ORDER BY category, name').all(req.user.id);
   const products = rows.map((p) => ({ ...p, low: p.stock <= p.low_stock_at, margin: p.unit_price > 0 ? Math.round(((p.unit_price - p.unit_cost) / p.unit_price) * 100) : 0 }));
   const stock_value = products.reduce((s, p) => s + p.stock * p.unit_cost, 0);
+  const raw_value = products.filter((p) => (p.type || 'finished') === 'raw_material').reduce((s, p) => s + p.stock * p.unit_cost, 0);
+  const sell_value = products.filter((p) => (p.type || 'finished') === 'finished').reduce((s, p) => s + p.stock * p.unit_price, 0);
   const low_count = products.filter((p) => p.low).length;
-  return { products, stock_value, low_count, total: products.length };
+  return { products, stock_value, raw_value, sell_value, low_count, total: products.length };
 });
 
 app.post('/products', { preHandler: requireAuth }, async (req, reply) => {
-  const { name, sku, category, stock, low_stock_at, unit_cost, unit_price, type } = req.body || {};
+  const { name, sku, category, stock, low_stock_at, unit_cost, unit_price, type, unit_of_measure } = req.body || {};
   if (!name) return reply.code(400).send({ error: 'Product name is required' });
-  const info = db.prepare('INSERT INTO products (user_id, name, sku, category, stock, low_stock_at, unit_cost, unit_price, type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(req.user.id, name, sku || null, category || 'General', Number(stock) || 0, Number(low_stock_at) || 5, Number(unit_cost) || 0, Number(unit_price) || 0, type === 'raw_material' ? 'raw_material' : 'finished');
+  const info = db.prepare('INSERT INTO products (user_id, name, sku, category, stock, low_stock_at, unit_cost, unit_price, type, unit_of_measure) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(req.user.id, name, sku || null, category || 'General', Number(stock) || 0, Number(low_stock_at) || 5, Number(unit_cost) || 0, Number(unit_price) || 0, type === 'raw_material' ? 'raw_material' : 'finished', unit_of_measure || null);
   checkLowStock(req.user.id, db.prepare('SELECT * FROM products WHERE id = ?').get(info.lastInsertRowid));
   return { product: db.prepare('SELECT * FROM products WHERE id = ?').get(info.lastInsertRowid) };
 });
@@ -826,15 +828,15 @@ app.post('/products', { preHandler: requireAuth }, async (req, reply) => {
 app.put('/products/:id', { preHandler: requireAuth }, async (req, reply) => {
   const existing = db.prepare('SELECT * FROM products WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
   if (!existing) return reply.code(404).send({ error: 'Product not found' });
-  const { name, sku, category, stock, low_stock_at, unit_cost, unit_price, type } = req.body || {};
+  const { name, sku, category, stock, low_stock_at, unit_cost, unit_price, type, unit_of_measure } = req.body || {};
   // ledger consistency: any manual stock change on the product form becomes an adjustment movement
   if (stock !== undefined && Number(stock) !== Number(existing.stock)) {
     const delta = Number(stock) - Number(existing.stock);
     stockMove(req.user.id, existing.id, delta > 0 ? 'in' : 'out', Math.abs(delta), 'adjustment', null, null,
       `Manual stock correction ${delta > 0 ? '+' : ''}${delta} (edited on product form)`, req.user.staff_id);
   }
-  db.prepare('UPDATE products SET name = ?, sku = ?, category = ?, stock = ?, low_stock_at = ?, unit_cost = ?, unit_price = ?, type = ? WHERE id = ? AND user_id = ?')
-    .run(name ?? existing.name, sku ?? existing.sku, category ?? existing.category, Number(stock ?? existing.stock), Number(low_stock_at ?? existing.low_stock_at), Number(unit_cost ?? existing.unit_cost), Number(unit_price ?? existing.unit_price), type ?? existing.type, req.params.id, req.user.id);
+  db.prepare('UPDATE products SET name = ?, sku = ?, category = ?, stock = ?, low_stock_at = ?, unit_cost = ?, unit_price = ?, type = ?, unit_of_measure = ? WHERE id = ? AND user_id = ?')
+    .run(name ?? existing.name, sku ?? existing.sku, category ?? existing.category, Number(stock ?? existing.stock), Number(low_stock_at ?? existing.low_stock_at), Number(unit_cost ?? existing.unit_cost), Number(unit_price ?? existing.unit_price), type ?? existing.type, unit_of_measure ?? existing.unit_of_measure, req.params.id, req.user.id);
   checkLowStock(req.user.id, db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id));
   return { product: db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id) };
 });
