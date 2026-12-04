@@ -59,7 +59,9 @@ export default function App() {
   const [expenseTo, setExpenseTo] = useState('');
   const [expenseReport, setExpenseReport] = useState(null);
   const [inboxChannels, setInboxChannels] = useState([]);
-  const [inboxChannel, setInboxChannel] = useState('whatsapp');
+  const [inboxChannel, setInboxChannel] = useState(() => {
+    try { return jwtPayload()?.id === 1 ? 'zuri' : 'whatsapp'; } catch { return 'whatsapp'; }
+  });
   const [invPays, setInvPays] = useState(null); // {payments, paid_ngn, total, remaining, status}
   const [payForm, setPayForm] = useState(null); // {amount_ngn, note, proof: File}
   const [zuriOpen, setZuriOpen] = useState(false);
@@ -1061,7 +1063,7 @@ export default function App() {
                     </div>
                     {zuriFeed.slice(0, 10).map((r) => (
                       <div key={r.id} className="inv-line" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 4, ...(r.kind === 'zuri_escalation' ? { background: 'var(--danger-soft, #fdeaea)', borderRadius: 8, padding: 8, cursor: 'pointer' } : {}) }}
-                        onClick={r.kind === 'zuri_escalation' ? () => setView('inbox') : undefined}>
+                        onClick={r.kind === 'zuri_escalation' ? (e) => { e.stopPropagation(); setView('inbox'); setInboxChannel('zuri'); } : undefined}>
                         <span><b>{r.business_name || r.email}</b> · <span className={`chip ${r.kind === 'zuri_escalation' ? 'warn' : 'closed'}`}>{r.kind === 'zuri_escalation' ? 'asked for a human · reply in inbox' : 'chat'}</span> · <span className="muted" style={{ fontSize: 11 }}>{String(r.created_at || '').slice(0, 16)}</span></span>
                         <span style={{ fontSize: 12.5, whiteSpace: 'pre-wrap' }}>{String(r.body || '').slice(0, 240)}</span>
                       </div>
@@ -2565,6 +2567,16 @@ export default function App() {
         {view === 'inbox' && (
           <div className="card inbox">
             <div className="channel-tabs">
+              {jwtPayload()?.id === 1 && (
+                <button
+                  className={`channel-tab ${inboxChannel === 'zuri' ? 'active' : ''}`}
+                  onClick={() => { setInboxChannel('zuri'); setActiveContact(null); setMsgs([]); api('/tickets').then((d) => setTickets(d.tickets)).catch(() => {}); }}
+                >
+                  Zuri
+                  <span className="dot on" />
+                  {tickets.filter((t) => t.status === 'open' && String(t.subject || '').startsWith('Zuri')).length > 0 && <span className="tab-badge">{tickets.filter((t) => t.status === 'open' && String(t.subject || '').startsWith('Zuri')).length}</span>}
+                </button>
+              )}
               {(inboxChannels.length ? inboxChannels : [{ key: 'whatsapp', label: 'WhatsApp', status: 'connected', unread: 0 }, { key: 'instagram', label: 'Instagram', status: 'disconnected', unread: 0 }, { key: 'messenger', label: 'Facebook Messenger', status: 'disconnected', unread: 0 }, { key: 'tiktok', label: 'TikTok', status: 'disconnected', unread: 0 }, { key: 'email', label: 'Email', status: 'disconnected', unread: 0 }]).map((ch) => (
                 <button
                   key={ch.key}
@@ -2577,7 +2589,32 @@ export default function App() {
                 </button>
               ))}
             </div>
-            {inboxChannel !== 'whatsapp' && (() => {
+            {inboxChannel === 'zuri' && (
+              <div>
+                <div className="inv-head">
+                  <h3><Icon name="sparkles" size={14} /> Zuri escalations</h3>
+                  <button className="btn-ghost sm" onClick={async () => { setTickets((await api('/tickets')).tickets); }}><Icon name="refresh" size={13} /> Refresh</button>
+                </div>
+                <p className="muted" style={{ fontSize: 12 }}>Every person who asked Zuri for a human lands here as a ticket. Reply, then close it.</p>
+                {tickets.filter((t) => String(t.subject || '').startsWith('Zuri') && t.status !== 'closed').length === 0 && <p className="muted">No open Zuri escalations. 🎉</p>}
+                {tickets.filter((t) => String(t.subject || '').startsWith('Zuri')).map((t) => (
+                  <div key={t.id} className="ledger-row" style={{ alignItems: 'flex-start', background: t.status === 'open' ? 'var(--danger-soft, #fdeaea)' : undefined, borderRadius: 8, padding: 8, marginBottom: 6 }}>
+                    <div className="thread-info">
+                      <b>{t.subject}</b>
+                      <span>{t.body}</span>
+                      <span className="muted" style={{ fontSize: 11 }}>{String(t.created_at || '').slice(0, 16)} · <span className={`chip ${t.status}`}>{t.status}</span> <span className={`chip pri-${t.priority}`}>{t.priority}</span></span>
+                    </div>
+                    <div className="inv-right" style={{ flexDirection: 'row', gap: 6 }}>
+                      {t.status !== 'closed' && <button className="btn-primary sm" onClick={async () => {
+                        await api(`/tickets/${t.id}`, { method: 'PUT', body: JSON.stringify({ status: 'closed' }) });
+                        setTickets((await api('/tickets')).tickets);
+                      }}>Close</button>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {inboxChannel !== 'whatsapp' && inboxChannel !== 'zuri' && (() => {
               const ch = inboxChannels.find((c) => c.key === inboxChannel);
               const connected = ch?.status === 'connected';
               const isEmail = inboxChannel === 'email';
