@@ -94,6 +94,7 @@ export default function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [pwaDone, setPwaDone] = useState(() => localStorage.getItem('omnicrm_pwa_done') === '1');
+  const [profileCheckDismissed, setProfileCheckDismissed] = useState(() => localStorage.getItem('omnicrm_profile_check_done') === '1');
   const [guidesTick, setGuidesTick] = useState(0);
   const [invFilter, setInvFilter] = useState('all'); // all | draft | sent | partial | paid | overdue
   const [onboardDone, setOnboardDone] = useState(() => localStorage.getItem('omnicrm_onboard_done') === '1');
@@ -586,6 +587,7 @@ export default function App() {
     const c = await api('/contacts');
     setContacts(c.contacts);
   };
+  const refreshAccount = async () => { try { setAccount(await api('/account')); } catch { /* n/a */ } };
   const openNewCustomer = () => {
     setCustForm({ id: null, name: '', company: '', phone: '', email: '', tags: 'lead', status: 'lead', deal_value_ngn: 0, debt_ngn: 0, debt_note: '', staff_id: null });
     setCustView('form');
@@ -999,6 +1001,24 @@ export default function App() {
                   </div>
                 );
               })()
+            )}
+            {account?.profile_checklist && !account.profile_complete && !profileCheckDismissed && !me?.guest && (
+              <div className="card onboard-card">
+                <div className="inv-head">
+                  <h3><Icon name="flag" size={14} /> Business profile checklist</h3>
+                  <button className="btn-ghost sm" onClick={() => { localStorage.setItem('omnicrm_profile_check_done', '1'); setProfileCheckDismissed(true); }}>Dismiss</button>
+                </div>
+                <p className="muted" style={{ fontSize: 12.5 }}>{account.profile_checklist.filter((i) => i.done).length} of {account.profile_checklist.length} done. These details appear on your invoices and tick off as you fill them.</p>
+                <div className="onboard-steps">
+                  {account.profile_checklist.map((i) => (
+                    <div key={i.key} className={`onboard-step ${i.done ? 'done' : ''}`}>
+                      <span className="onboard-check">{i.done ? '✓' : '○'}</span>
+                      <div className="thread-info"><b>{i.label}</b><span>{i.hint}</span></div>
+                      {!i.done && <button className="btn-ghost sm" onClick={() => setView('profile')}>Fill in</button>}
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
             {inbound && (
               <div className="card inbound-card">
@@ -1847,7 +1867,28 @@ export default function App() {
             {view === 'profile' && account && (
               <div className="card">
                 <h3><Icon name="user" size={14} /> Profile</h3>
-                <div className="inv-line"><span>Business</span><span>{account.user.business_name || ', '}</span></div>
+                {account.profile_checklist && !account.profile_complete && (
+                  <div className="tier-box" style={{ marginBottom: 10 }}>
+                    <b>Business profile checklist ({account.profile_checklist.filter((i) => i.done).length} of {account.profile_checklist.length})</b>
+                    <p className="muted" style={{ fontSize: 12 }}>These details appear on your invoices. Fill them in and each one ticks off as you save.</p>
+                    {account.profile_checklist.map((i) => (
+                      <div key={i.key} className={`onboard-step ${i.done ? 'done' : ''}`} style={{ marginTop: 6 }}>
+                        <span className="onboard-check">{i.done ? '✓' : '○'}</span>
+                        <div className="thread-info"><b>{i.label}</b><span>{i.hint}</span></div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!isGuest && !me?.dept ? (
+                  <div className="inv-item-row">
+                    <div className="inv-field">
+                      <label className="inv-label">Company name</label>
+                      <input placeholder="e.g. Prime Facilities Ltd" defaultValue={account.user.business_name} onBlur={async (e) => { await api('/org/profile', { method: 'PUT', body: JSON.stringify({ business_name: e.target.value }) }); refreshAccount(); }} />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="inv-line"><span>Business</span><span>{account.user.business_name || ', '}</span></div>
+                )}
                 <div className="inv-line"><span>Owner</span><span>{account.user.name}</span></div>
                 <div className="inv-line"><span>Email</span><span>{account.user.email}</span></div>
                 {orgProfile && (
@@ -1889,6 +1930,7 @@ export default function App() {
                             await api('/org/logo', { method: 'POST', body: JSON.stringify({ logo_data_url: logoPicked.url }) });
                             setOrgProfile((await api('/org/profile')).profile);
                             setLogoPicked(null);
+                            refreshAccount();
                           }}><Icon name="check" size={13} /> Use this logo</button>
                           <button className="btn-ghost sm" onClick={() => setLogoPicked(null)}>Cancel</button>
                         </div>
@@ -1896,10 +1938,10 @@ export default function App() {
                     )}
                     {!isGuest && !me?.dept ? (
                       <div className="quick-form" style={{ paddingTop: 8 }}>
-                        <input placeholder="Address" defaultValue={orgProfile.address} onBlur={async (e) => { await api('/org/profile', { method: 'PUT', body: JSON.stringify({ address: e.target.value }) }); }} />
-                        <input placeholder="Phone" defaultValue={orgProfile.phone} onBlur={async (e) => { await api('/org/profile', { method: 'PUT', body: JSON.stringify({ phone: e.target.value }) }); }} />
-                        <input placeholder="Bank name" defaultValue={orgProfile.bank_name} onBlur={async (e) => { await api('/org/profile', { method: 'PUT', body: JSON.stringify({ bank_name: e.target.value }) }); }} />
-                        <input placeholder="Account number" defaultValue={orgProfile.account_number} onBlur={async (e) => { await api('/org/profile', { method: 'PUT', body: JSON.stringify({ account_number: e.target.value }) }); }} />
+                        <input placeholder="Address" defaultValue={orgProfile.address} onBlur={async (e) => { await api('/org/profile', { method: 'PUT', body: JSON.stringify({ address: e.target.value }) }); refreshAccount(); }} />
+                        <input placeholder="Phone" defaultValue={orgProfile.phone} onBlur={async (e) => { await api('/org/profile', { method: 'PUT', body: JSON.stringify({ phone: e.target.value }) }); refreshAccount(); }} />
+                        <input placeholder="Bank name" defaultValue={orgProfile.bank_name} onBlur={async (e) => { await api('/org/profile', { method: 'PUT', body: JSON.stringify({ bank_name: e.target.value }) }); refreshAccount(); }} />
+                        <input placeholder="Account number" defaultValue={orgProfile.account_number} onBlur={async (e) => { await api('/org/profile', { method: 'PUT', body: JSON.stringify({ account_number: e.target.value }) }); refreshAccount(); }} />
                         <span className="muted" style={{ fontSize: 11 }}>Edits save when you leave each field.</span>
                       </div>
                     ) : (
@@ -1917,7 +1959,7 @@ export default function App() {
                   </div>
                 )}
                 <h3 style={{ marginTop: 14 }}><Icon name="banknote" size={14} /> Billing</h3>
-                <div className="inv-line"><span>Conversion fees earned</span><span>{fmt(account.billing.fees_earned_ngn)}</span></div>
+                {me.id === 1 && <div className="inv-line"><span>Conversion fees earned</span><span>{fmt(account.billing.fees_earned_ngn)}</span></div>}
                 <div className="inv-line"><span>Receivables outstanding</span><span>{fmt(account.billing.receivables_ngn)}</span></div>
                 <div className="inv-line"><span>Paid invoices (all time)</span><span>{fmt(account.billing.paid_total_ngn)}</span></div>
                 <div className="inv-line"><span>Foreign-currency invoices</span><span>{account.billing.foreign_invoices}</span></div>
