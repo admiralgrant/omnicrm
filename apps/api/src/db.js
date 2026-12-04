@@ -695,6 +695,8 @@ const invChase = db.prepare('PRAGMA table_info(invoices)').all().map((c) => c.na
 if (!invChase.includes('chase_stage')) db.exec('ALTER TABLE invoices ADD COLUMN chase_stage TEXT');
 const cLead = db.prepare('PRAGMA table_info(contacts)').all().map((c) => c.name);
 if (!cLead.includes('lead_score')) db.exec('ALTER TABLE contacts ADD COLUMN lead_score INTEGER NOT NULL DEFAULT 0');
+const pCols2 = db.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
+if (!pCols2.includes('unit_of_measure')) db.exec('ALTER TABLE products ADD COLUMN unit_of_measure TEXT');
 const actCols = db.prepare('PRAGMA table_info(activities)').all().map((c) => c.name);
 if (!actCols.includes('staff_id')) db.exec('ALTER TABLE activities ADD COLUMN staff_id INTEGER');
 db.exec(`CREATE TABLE IF NOT EXISTS staff_reports (
