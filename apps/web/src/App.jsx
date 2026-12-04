@@ -3772,6 +3772,7 @@ function SuperAdminApp() {
               <div className="kpi"><div className="label">Staff members</div><div className="value">{summary?.staff ?? 0}</div></div>
               <div className="kpi"><div className="label">Contacts</div><div className="value">{summary?.contacts ?? 0}</div></div>
               <div className="kpi"><div className="label">Paid invoices</div><div className="value">{fmt(summary?.invoices_paid_value)}</div></div>
+              <div className="kpi"><div className="label">Conversion fees earned</div><div className="value">{fmt(summary?.fees_earned_total)}</div></div>
               <div className="kpi"><div className="label">Wallet balances</div><div className="value">{fmt(summary?.wallet_balances)}</div></div>
               <div className="kpi"><div className="label">AI calls today</div><div className="value">{summary?.ai_calls_today ?? 0}</div></div>
             </div>
@@ -3793,7 +3794,7 @@ function SuperAdminApp() {
                   <div className="inv-row" style={{ gridTemplateColumns: '1fr auto' }}>
                     <div className="thread-info" style={{ paddingLeft: 8 }}>
                       <b>{o.business_name || o.email}</b>
-                      <span>{o.email} · {o.staff} staff · {o.contacts} contacts · {o.invoices} invoices · joined {String(o.created_at || '').slice(0, 10)}</span>
+                      <span>{o.email} · {o.staff} staff · {o.contacts} contacts · {o.invoices} invoices · fees earned {fmt(o.fees_earned_ngn)} · joined {String(o.created_at || '').slice(0, 10)}</span>
                     </div>
                     <div className="inv-right" style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
                       <button className="btn-ghost sm" onClick={() => setFeatureOrg(featureOrg === o.id ? null : o.id)}>
