@@ -648,6 +648,8 @@ app.post('/zuri/chat', async (req, reply) => {
         .run(contactId, `[Zuri handoff] ${name} (${phone}) asks: ${String(message).slice(0, 300)}`);
       db.prepare("INSERT INTO notifications (user_id, staff_id, kind, message) VALUES (1, NULL, 'zuri_handoff', ?)")
         .run(`Human handoff requested: ${name} (${phone})`);
+      db.prepare('INSERT INTO tickets (user_id, contact_id, subject, status, priority, body) VALUES (1, ?, ?, ?, ?, ?)')
+        .run(contactId, `Zuri handoff: ${name}`, 'open', 'high', `${name} (${phone}) asked for a human on the website: "${String(message).slice(0, 300)}"`);
       zuriLog(sid, 'zuri', 'handoff captured');
       return { reply: `Thank you ${name.split(' ')[0]}! Your details are with the Zoria Access CRM team now, a real person will reply to you right here in this chat. You can keep asking me questions in the meantime.`, session_id: sid };
     }
@@ -1751,10 +1753,13 @@ app.post('/zuri/org/chat', { preHandler: requireAuth }, async (req, reply) => {
   if (!message) return reply.code(400).send({ error: 'message is required' });
   const uid = req.user.id;
   const m = String(message).toLowerCase();
-  // escalation: registered users asking for a human route to the owner's inbound desk
+  // escalation: registered users asking for a human route to the owner's inbound desk AND into the inbox general pool as a high-priority ticket
   if (['human', 'agent', 'real person', 'talk to', 'speak to', 'support team', 'call me'].some((w) => m.includes(w))) {
     db.prepare('INSERT INTO notifications (user_id, staff_id, kind, message) VALUES (?, NULL, ?, ?)')
       .run(INBOUND_ADMIN_ID, 'zuri_escalation', `${req.user.email} (${req.user.business_name || 'org'}) asked Zuri for a human: "${String(message).slice(0, 200)}"`);
+    db.prepare('INSERT INTO tickets (user_id, subject, status, priority, body) VALUES (?, ?, ?, ?, ?)')
+      .run(INBOUND_ADMIN_ID, `Zuri escalation: ${req.user.business_name || req.user.email}`, 'open', 'high',
+        `${req.user.email} (${req.user.business_name || 'org'}) asked Zuri for a human: "${String(message).slice(0, 400)}"`);
     aiAuditLog(uid, 'zuri_escalation', null, message, 'rules');
     return { reply: "I've flagged this to the Zoria Access CRM team. They'll reach you here in the app shortly. In the meantime I can still answer questions about your data, invoices, or how features work.", escalated: true };
   }
