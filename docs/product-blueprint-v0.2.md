@@ -161,3 +161,9 @@ We do not fight on features with the giants - we fight on access. The 39m MSMEs 
 - Record 3-5 minute demo videos of each flagship workflow (the productized-agent playbook).
 
 *Sources informing the blueprint: sage.com CRM (Nigeria), zoho.com/crm, hubspot.com/products/crm, zapier.com CRM research, salesforce.com/crm, respond.io (inbox + pricing benchmark).*
+
+## Books on Basic (v0.6 direction, built 11 Dec)
+
+- Basic tier = the record-keeping spine of a Nigerian small business: cash book, expense ledger, inventory, debtors/payables, bank and mobile-money statement sync (CSV import + matching), live statements (P&L, cash flow, receivables aging, payables, stock value, customer statements) and a realtime Business snapshot on the dashboard.
+- Access: owner + one accountant login (accountant/admin staff roles see Books). Simple single-entry, accountant-ready records (not a tax-filing engine).
+- Start/Grow/Scale unchanged (user order). Pricing ladder unchanged.
