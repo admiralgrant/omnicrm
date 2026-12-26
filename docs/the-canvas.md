@@ -86,6 +86,7 @@
 | Channels | none | WhatsApp | all 5 | all 5 |
 | Dashboard, Customers | ✓ | ✓ | ✓ | ✓ |
 | Products, Inventory, Invoices, Expenses, Profile | ✓ | ✓ | ✓ | ✓ |
+| Books (cash book, bank sync, statements, snapshot) | ✓ | ✗ | ✗ | ✗ |
 | Inbox, Orders, Follow-ups, Feedback, Reports, Pipeline, Mail, Sales | ✗ | ✓ | ✓ | ✓ |
 | Wallet, Chat, Support | ✗ | ✗ | ✓ | ✓ |
 | Ads Studio | ✗ | ✗ | ✓ | ✓ |
@@ -189,3 +190,13 @@ Phone +2, email +2, company +1, hot/urgent/vip tags +3, follow-up set +2, source
 - Paystack per-transaction: 1.5% + ₦100 (cap ₦2,000), taken from the payment
 - Storefront sales commission, WhatsApp message bundles, partner/agency resale program (roadmap)
 - The CRM never holds real customer funds: wallet is virtual balance + ledger only
+
+## 8. Books system (Basic tier, 11 Dec)
+
+- **Books = the Basic tier's bookkeeping spine** (user spec: "one transaction recorded once, reflected everywhere, showing statements and realtime business analysis"; seats = owner + one accountant; simple single-entry; bank sync = manual CSV matching).
+- Tables: `transactions` (cash book: date, in/out, amount, category, description, party, account cash/bank/momo) + `bank_imports` (statement lines, status unmatched/matched/ignored, matched_tx_id).
+- Endpoints: /books/transactions (GET/POST/DELETE), /books/categories, /books/bank-import (CSV), /books/bank-imports (GET, match, ignore), /books/snapshot, /books/statements?kind=pl|cashflow|receivables|payables|stock, /books/statements/export (CSV), /books/customer-statement/:contactId.
+- Statements are live (computed on request, no caching). Revenue semantics: P&L revenue = contact_ledger credits with source='payment'; payables = SUM(expenses) (no paid flag on expenses); cash position = payments in + tx in - expenses - tx out (approximation, Zuri says so).
+- Tier matrix: 'books' on Basic ONLY (start/grow/scale untouched per user). Gate mirrors the production add-on (org feature switch; org 1 always on). Accountant/Admin roles see Books.
+- UI: sidebar Books (Cash book / Bank sync / Statements tabs), dashboard Business snapshot KPI row for books orgs.
+- Commits: 8ed5c179 (db.js), ea74ccc5 (server.js), c92587db (App.jsx), 0621f999 (Icon.jsx), c59803a3 (vite.config.js preview proxy).
