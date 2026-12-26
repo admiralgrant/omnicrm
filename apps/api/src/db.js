@@ -740,4 +740,35 @@ db.exec(`CREATE TABLE IF NOT EXISTS broadcasts (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
 
+// ---- Books (BASIC tier bookkeeping): cash book + bank statement imports ----
+db.exec(`
+CREATE TABLE IF NOT EXISTS transactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  date TEXT NOT NULL DEFAULT (date('now')),
+  type TEXT NOT NULL DEFAULT 'out',              -- in | out
+  amount REAL NOT NULL DEFAULT 0,
+  category TEXT NOT NULL DEFAULT 'Miscellaneous',
+  description TEXT,
+  party TEXT,
+  account TEXT NOT NULL DEFAULT 'cash',          -- cash | bank | momo
+  ref_type TEXT,
+  ref_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions(user_id, date);
+
+CREATE TABLE IF NOT EXISTS bank_imports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  date TEXT,
+  description TEXT,
+  amount REAL NOT NULL DEFAULT 0,                -- signed: +money in / -money out
+  status TEXT NOT NULL DEFAULT 'unmatched',      -- unmatched | matched | ignored
+  matched_tx_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_bank_imports_user ON bank_imports(user_id, status);
+`);
+
 export default db;
