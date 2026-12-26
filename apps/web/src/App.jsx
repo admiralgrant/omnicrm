@@ -13,7 +13,7 @@ const orgLogoSrc = (url) => {
   const t = localStorage.getItem(tokenKey);
   return `${API}${url}${url.includes('?') ? '&' : '?'}auth=${t || ''}`;
 };
-const FEATURE_KEYS = ['customers', 'inbox', 'invoices', 'followups', 'feedback', 'reports', 'ads', 'hr', 'pipeline', 'orders', 'chat', 'wallet', 'expenses', 'production'];
+const FEATURE_KEYS = ['customers', 'inbox', 'invoices', 'followups', 'feedback', 'reports', 'ads', 'hr', 'pipeline', 'orders', 'chat', 'wallet', 'expenses', 'production', 'books'];
 // A demo-link tab must always boot clean: never carry an old session into guest mode.
 if (typeof window !== 'undefined' && sessionStorage.getItem('omnicrm_demo') && localStorage.getItem(tokenKey)) {
   localStorage.removeItem(tokenKey);
@@ -58,6 +58,23 @@ export default function App() {
   const [expenseFrom, setExpenseFrom] = useState('');
   const [expenseTo, setExpenseTo] = useState('');
   const [expenseReport, setExpenseReport] = useState(null);
+  const [booksTab, setBooksTab] = useState('cashbook'); // cashbook | banksync | statements
+  const [booksData, setBooksData] = useState(null); // {transactions, total_in, total_out, categories}
+  const [allBooksTx, setAllBooksTx] = useState([]); // full list for the match picker
+  const [booksMonth, setBooksMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [booksForm, setBooksForm] = useState(null); // {date, type, amount, category, description, party, account}
+  const [booksSnapshot, setBooksSnapshot] = useState(null);
+  const [bankImports, setBankImports] = useState(null); // {imports}
+  const [bankStatus, setBankStatus] = useState('unmatched'); // unmatched | matched | ignored | all
+  const [bankCsvText, setBankCsvText] = useState('');
+  const [bankImportMsg, setBankImportMsg] = useState(null); // {imported, matched, unmatched, skipped, suggestions}
+  const [matchFor, setMatchFor] = useState(null); // {id, txs}
+  const [stmtKind, setStmtKind] = useState('pl'); // pl | cashflow | receivables | payables | stock
+  const [stmtFrom, setStmtFrom] = useState('');
+  const [stmtTo, setStmtTo] = useState('');
+  const [booksStmt, setBooksStmt] = useState(null);
+  const [custStmtId, setCustStmtId] = useState('');
+  const [custStmt, setCustStmt] = useState(null);
   const [inboxChannels, setInboxChannels] = useState([]);
   const [inboxChannel, setInboxChannel] = useState(() => {
     try { return jwtPayload()?.id === 1 ? 'zuri' : 'whatsapp'; } catch { return 'whatsapp'; }
@@ -253,6 +270,10 @@ export default function App() {
         if (jwtPayload()?.id === 1) api('/inbound/signups').then(setInbound).catch(() => {}); // owner = inbound admin
         setExpenseData(ex); setInboxChannels(ch.channels || []);
         if (ex.see_all) setExpenseReport(await api(`/expenses/report?month=${new Date().toISOString().slice(0, 7)}`));
+        try { setBooksData(await api(`/books/transactions?month=${new Date().toISOString().slice(0, 7)}`)); } catch { /* not on this tier */ }
+        try { setAllBooksTx((await api('/books/transactions')).transactions || []); } catch { /* n/a */ }
+        try { setBooksSnapshot(await api('/books/snapshot')); } catch { /* n/a */ }
+        try { setBankImports(await api('/books/bank-imports?status=unmatched')); } catch { /* n/a */ }
         try { setTierData(await api('/org/tier')); } catch { /* staff-safe */ }
         try { setOrgProfile((await api('/org/profile')).profile); } catch { /* staff-safe */ }
         try { setOrgFeats((await api('/org/features')).features); } catch { /* staff-safe */ }
@@ -421,8 +442,8 @@ export default function App() {
     sales: ['dashboard', 'sales', 'customers', 'inbox', 'invoices', 'orders', 'mail', 'followups', 'feedback', 'reports', 'pipeline'],
     support: ['dashboard', 'support', 'inbox', 'mail', 'feedback', 'reports'],
     inventory: ['dashboard', 'inventory', 'product', 'mail', 'reports'],
-    hr: ['dashboard', 'hr', 'mail', 'reports'],
-    account: ['dashboard', 'invoices', 'orders', 'mail', 'reports', 'wallet', 'expenses'],
+    hr: ['dashboard', 'hr', 'mail', 'reports', 'books'],
+    account: ['dashboard', 'invoices', 'orders', 'mail', 'reports', 'wallet', 'expenses', 'books'],
   };
   const greeting = () => {
     const h = new Date().getHours();
@@ -743,6 +764,7 @@ export default function App() {
     ['ads', 'megaphone', 'Ads Studio'],
     ['wallet', 'wallet', 'Wallet'],
     ['expenses', 'receipt', 'Expenses'],
+    ['books', 'book', 'Books'],
     ['profile', 'user', 'Profile'],
     ['settings', 'sliders', 'Settings'],
   ];
@@ -752,7 +774,7 @@ export default function App() {
     { label: null, keys: ['dashboard'] },
     { label: 'Sell', keys: ['customers', 'pipeline', 'invoices', 'orders'] },
     { label: 'Serve', keys: ['inbox', 'mail', 'followups', 'feedback'] },
-    { label: 'Grow', keys: ['reports', 'ads', 'wallet', 'expenses', 'production'] },
+    { label: 'Grow', keys: ['reports', 'ads', 'wallet', 'expenses', 'books', 'production'] },
     { label: 'You', keys: ['portal', 'profile', 'settings'] },
   ];
 
@@ -782,6 +804,7 @@ export default function App() {
     ads: ['megaphone', 'Ads Studio', 'AI-assisted advertising for Meta and Google, managed for you. Spend analytics and recommendations included.', 'Required to launch a campaign: business name, target audience, budget, and ad content (copy plus an image or video).'],
     wallet: ['wallet', 'Wallet', 'The company money trail: every payment in and out, with the full transaction history.', 'No uploads. Balances come from payments; top-ups and payouts are recorded with a reason.'],
     expenses: ['receipt', 'Expenses', 'Log business expenses with categories and dates. Accounts and HR see the full picture; you see your own entries.', 'Required per entry: category, description, amount and date.'],
+    books: ['book', 'Books', 'Your bookkeeping in one place: a cash book for every naira in and out, bank statement import that matches itself against your records, and financial statements you can download.', 'Required to log an entry: date, type, amount, category. Bank sync needs a statement CSV with Date, Description and Amount columns (Money In / Money Out and Debit / Credit layouts work too).'],
     profile: ['user', 'Profile', 'Your company details, logo and bank information. These print on your invoices, so keep them current.', 'Required for invoices: business name, address, phone, bank name and account number, plus a logo (PNG/JPG/WebP, any shape or size; 500\u00d7500 or larger looks sharpest, and it is never distorted).'],
     settings: ['sliders', 'Settings', 'Integrations, staff, feature access and your data exports. Owner territory.', 'Adding staff needs: name, email, department, title and password. Data exports need nothing extra.'],
   };
@@ -813,6 +836,48 @@ export default function App() {
     ['inventory', 'package', 'Inventory'],
     ['product', 'tag', 'Product'],
     ['hr', 'briefcase', 'HR'],
+  ];
+
+  // ---- Books helpers ----
+  const refreshBooks = async (month) => {
+    const m = month ?? booksMonth;
+    try {
+      const q = m ? `?month=${m}` : '';
+      const [d, all] = await Promise.all([api(`/books/transactions${q}`), api('/books/transactions')]);
+      setBooksData(d); setAllBooksTx(all.transactions || []);
+    } catch { setBooksData(null); }
+    try { setBooksSnapshot(await api('/books/snapshot')); } catch { /* n/a */ }
+  };
+  const refreshBankImports = async (status) => {
+    const s = status ?? bankStatus;
+    try { setBankImports(await api(`/books/bank-imports${s && s !== 'all' ? `?status=${s}` : ''}`)); } catch { /* n/a */ }
+  };
+  const loadBooksStmt = async (kind, from, to) => {
+    const q = [`kind=${kind}`];
+    if (from) q.push(`from=${from}`);
+    if (to) q.push(`to=${to}`);
+    try { setBooksStmt(await api(`/books/statements?${q.join('&')}`)); } catch (e) { alert(e.message || 'Could not load the statement'); }
+  };
+  const downloadBooksCsv = async (kind, from, to) => {
+    const q = [`kind=${kind}`];
+    if (from) q.push(`from=${from}`);
+    if (to) q.push(`to=${to}`);
+    const token = localStorage.getItem(tokenKey);
+    const res = await fetch(`${API}/books/statements/export?${q.join('&')}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) { alert('Could not download the CSV'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `books-${kind}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const STMT_KINDS = [
+    ['pl', 'P&L'],
+    ['cashflow', 'Cash flow'],
+    ['receivables', 'Receivables'],
+    ['payables', 'Payables'],
+    ['stock', 'Stock'],
   ];
 
   // grouped sidebar: flat nav filtered by tier/department, rendered under section labels
@@ -1103,6 +1168,15 @@ export default function App() {
               </div>
             )}
 
+            {allowed('books') && booksSnapshot && (
+              <div className="kpis" style={{ marginBottom: 12 }}>
+                <div className="kpi"><div className="label">Today's revenue</div><div className="value">{fmt(booksSnapshot.today_revenue)}</div></div>
+                <div className="kpi"><div className="label">MTD profit</div><div className="value">{fmt(booksSnapshot.mtd_profit)}</div></div>
+                <div className="kpi"><div className="label">Cash at hand</div><div className="value">{fmt(booksSnapshot.cash_position)}</div></div>
+                <div className="kpi"><div className="label">Outstanding debts</div><div className="value">{fmt(booksSnapshot.receivables)}</div><div className="sub">{fmt(booksSnapshot.overdue)} overdue</div></div>
+                <div className="kpi"><div className="label">Low stock</div><div className="value">{booksSnapshot.low_stock_count}</div></div>
+              </div>
+            )}
             {dept === 'sales' && (
               <>
                 <div className="kpis">
@@ -3661,6 +3735,264 @@ export default function App() {
                     <span>{fmt(r.total)}</span>
                   </div>
                 ))}
+              </>
+            )}
+          </div>
+        )}
+
+        {view === 'books' && (
+          <div className="card">
+            <div className="inv-head">
+              <h3><Icon name="book" size={16} /> Books</h3>
+              <div className="dept-pills" style={{ margin: 0 }}>
+                <button className={`pill ${booksTab === 'cashbook' ? 'active' : ''}`} onClick={() => setBooksTab('cashbook')}>Cash book</button>
+                <button className={`pill ${booksTab === 'banksync' ? 'active' : ''}`} onClick={() => { setBooksTab('banksync'); refreshBankImports(); }}>Bank sync</button>
+                <button className={`pill ${booksTab === 'statements' ? 'active' : ''}`} onClick={() => setBooksTab('statements')}>Statements</button>
+              </div>
+            </div>
+            {booksSnapshot && (
+              <div className="kpis" style={{ marginTop: 12 }}>
+                <div className="kpi"><div className="label">Today's revenue</div><div className="value">{fmt(booksSnapshot.today_revenue)}</div></div>
+                <div className="kpi"><div className="label">MTD profit</div><div className="value">{fmt(booksSnapshot.mtd_profit)}</div></div>
+                <div className="kpi"><div className="label">Cash at hand</div><div className="value">{fmt(booksSnapshot.cash_position)}</div></div>
+                <div className="kpi"><div className="label">Receivables</div><div className="value">{fmt(booksSnapshot.receivables)}</div><div className="sub">{fmt(booksSnapshot.overdue)} overdue</div></div>
+                <div className="kpi"><div className="label">Payables</div><div className="value">{fmt(booksSnapshot.payables)}</div></div>
+                <div className="kpi"><div className="label">Stock value</div><div className="value">{fmt(booksSnapshot.stock_value)}</div><div className="sub">{booksSnapshot.low_stock_count} low</div></div>
+              </div>
+            )}
+
+            {booksTab === 'cashbook' && (
+              <>
+                <div className="inv-head" style={{ marginTop: 10 }}>
+                  <span className="muted">Every naira in and out, by account</span>
+                  <div className="quick-actions" style={{ marginTop: 0 }}>
+                    <input type="month" value={booksMonth} onChange={(e) => { setBooksMonth(e.target.value); refreshBooks(e.target.value); }} />
+                    <button className="btn-ghost sm" onClick={() => { setBooksMonth(''); refreshBooks(''); }}>All</button>
+                    {!isGuest && <button className="btn-primary sm" onClick={() => setBooksForm({ date: new Date().toISOString().slice(0, 10), type: 'out', amount: '', category: 'Miscellaneous', description: '', party: '', account: 'cash' })}><Icon name="plus" size={13} /> Add entry</button>}
+                  </div>
+                </div>
+                {booksForm && (
+                  <div className="quick-form" style={{ flexWrap: 'wrap' }}>
+                    <input type="date" value={booksForm.date} onChange={(e) => setBooksForm({ ...booksForm, date: e.target.value })} />
+                    <select value={booksForm.type} onChange={(e) => setBooksForm({ ...booksForm, type: e.target.value })}>
+                      <option value="in">Money in</option>
+                      <option value="out">Money out</option>
+                    </select>
+                    <input type="number" placeholder="Amount (₦)" value={booksForm.amount} onChange={(e) => setBooksForm({ ...booksForm, amount: e.target.value })} />
+                    <select value={booksForm.category} onChange={(e) => setBooksForm({ ...booksForm, category: e.target.value })}>
+                      {(booksData?.categories || []).map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <select value={booksForm.account} onChange={(e) => setBooksForm({ ...booksForm, account: e.target.value })}>
+                      <option value="cash">Cash</option>
+                      <option value="bank">Bank</option>
+                      <option value="momo">MoMo / Transfer</option>
+                    </select>
+                    <input placeholder="What was it for?" value={booksForm.description} onChange={(e) => setBooksForm({ ...booksForm, description: e.target.value })} />
+                    <input placeholder="Party (who?)" value={booksForm.party} onChange={(e) => setBooksForm({ ...booksForm, party: e.target.value })} />
+                    <button className="btn-primary sm" onClick={async () => {
+                      if (!(Number(booksForm.amount) > 0)) { alert('Enter an amount'); return; }
+                      await api('/books/transactions', { method: 'POST', body: JSON.stringify(booksForm) });
+                      setBooksForm(null);
+                      await refreshBooks();
+                    }}>Save</button>
+                    <button className="btn-ghost sm" onClick={() => setBooksForm(null)}>Cancel</button>
+                  </div>
+                )}
+                <div className="inv-line" style={{ marginTop: 10 }}>
+                  <span>Money in: <b>{fmt(booksData?.total_in || 0)}</b></span>
+                  <span>Money out: <b>{fmt(booksData?.total_out || 0)}</b></span>
+                  <span>Net: <b>{fmt((booksData?.total_in || 0) - (booksData?.total_out || 0))}</b></span>
+                </div>
+                {(booksData?.transactions || []).map((t) => (
+                  <div key={t.id} className="inv-row">
+                    <div className="thread-ava"><Icon name={t.type === 'in' ? 'down' : 'up'} size={15} /></div>
+                    <div className="thread-info">
+                      <b>{t.description || t.category}</b>
+                      <span>{t.category} · {t.party || t.account} · {t.date}</span>
+                    </div>
+                    <div className="inv-right">
+                      <b style={{ color: t.type === 'in' ? 'var(--green, #0b8f5c)' : 'var(--danger, #c0392b)' }}>{t.type === 'in' ? '+' : '−'}{fmt(t.amount)}</b>
+                      {!isGuest && (
+                        <button className="btn-ghost sm" onClick={async () => {
+                          if (!window.confirm('Delete this entry?')) return;
+                          await api(`/books/transactions/${t.id}`, { method: 'DELETE' });
+                          await refreshBooks();
+                        }}><Icon name="trash" size={13} /></button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {(booksData?.transactions || []).length === 0 && <p className="muted">No entries yet. Log the first one with Add entry.</p>}
+              </>
+            )}
+
+            {booksTab === 'banksync' && (
+              <>
+                <div className="inv-head" style={{ marginTop: 10 }}>
+                  <span className="muted">Upload a bank statement CSV — rows are matched to your records automatically</span>
+                </div>
+                {!isGuest && (
+                  <div className="quick-form">
+                    <input type="file" accept=".csv,text/csv" onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const reader = new FileReader();
+                      reader.onload = async () => {
+                        setBankCsvText(String(reader.result || ''));
+                        try {
+                          const d = await api('/books/bank-import', { method: 'POST', body: JSON.stringify({ csv: String(reader.result || '') }) });
+                          setBankImportMsg(d);
+                          await refreshBankImports();
+                        } catch (err) { alert(err.message || 'Import failed'); }
+                      };
+                      reader.readAsText(f);
+                    }} />
+                    <textarea rows={3} placeholder="…or paste CSV rows here: Date,Description,Amount" value={bankCsvText} onChange={(e) => setBankCsvText(e.target.value)} />
+                    <button className="btn-primary sm" onClick={async () => {
+                      if (!bankCsvText.trim()) { alert('Pick a CSV file or paste rows'); return; }
+                      try {
+                        const d = await api('/books/bank-import', { method: 'POST', body: JSON.stringify({ csv: bankCsvText }) });
+                        setBankImportMsg(d);
+                        setBankCsvText('');
+                        await refreshBankImports();
+                      } catch (err) { alert(err.message || 'Import failed'); }
+                    }}>Import</button>
+                  </div>
+                )}
+                {bankImportMsg && (
+                  <p className="muted" style={{ fontSize: 12.5 }}>
+                    Imported {bankImportMsg.imported} row(s): {bankImportMsg.matched} matched automatically, {bankImportMsg.unmatched} waiting{bankImportMsg.skipped ? `, ${bankImportMsg.skipped} skipped` : ''}.
+                    {(bankImportMsg.suggestions || []).length > 0 && ` ${bankImportMsg.suggestions.length} suggestion(s) listed on the rows below.`}
+                  </p>
+                )}
+                <div className="dept-pills" style={{ marginTop: 8 }}>
+                  {[['unmatched', 'Unmatched'], ['matched', 'Matched'], ['ignored', 'Ignored'], ['all', 'All']].map(([k, label]) => (
+                    <button key={k} className={`pill ${bankStatus === k ? 'active' : ''}`} onClick={() => { setBankStatus(k); refreshBankImports(k); }}>{label}</button>
+                  ))}
+                </div>
+                {(bankImports?.imports || []).map((r) => (
+                  <div key={r.id} className="inv-row" style={{ alignItems: 'flex-start' }}>
+                    <div className="thread-ava"><Icon name="banknote" size={15} /></div>
+                    <div className="thread-info">
+                      <b>{r.description}</b>
+                      <span>{r.date} · <span style={{ color: Number(r.amount) >= 0 ? 'var(--green, #0b8f5c)' : 'var(--danger, #c0392b)' }}>{Number(r.amount) >= 0 ? '+' : '−'}{fmt(Math.abs(r.amount))}</span>
+                        {r.status === 'matched' && ` · matched to ${r.tx_description || 'entry #' + r.matched_tx_id} (${r.tx_date || ''})`}
+                        {r.status === 'ignored' && ' · ignored'}</span>
+                    </div>
+                    <div className="inv-right">
+                      {r.status === 'unmatched' && !isGuest && (
+                        <>
+                          <select value={matchFor?.id === r.id ? (matchFor.txId || '') : ''} onChange={(e) => setMatchFor({ id: r.id, txId: e.target.value })}
+                            onFocus={async () => { if (allBooksTx.length === 0) { try { setAllBooksTx((await api('/books/transactions')).transactions || []); } catch { /* n/a */ } } }}>
+                            <option value="">Match to…</option>
+                            {allBooksTx.map((t) => (
+                              <option key={t.id} value={t.id}>{t.type === 'in' ? 'In' : 'Out'} ₦{Number(t.amount).toLocaleString()} · {t.description || t.category} · {t.date}</option>
+                            ))}
+                          </select>
+                          <button className="btn-primary sm" onClick={async () => {
+                            if (!matchFor?.txId) { alert('Pick a cash book entry first'); return; }
+                            try {
+                              await api(`/books/bank-imports/${r.id}/match`, { method: 'POST', body: JSON.stringify({ transaction_id: Number(matchFor.txId) }) });
+                              setMatchFor(null);
+                              await refreshBankImports();
+                              await refreshBooks();
+                            } catch (err) { alert(err.message || 'Match failed'); }
+                          }}>Match</button>
+                          <button className="btn-ghost sm" onClick={async () => { await api(`/books/bank-imports/${r.id}/ignore`, { method: 'POST' }); await refreshBankImports(); }}>Ignore</button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {(bankImports?.imports || []).length === 0 && <p className="muted">No rows here yet. Import a statement and the unmatched ones show up first.</p>}
+              </>
+            )}
+
+            {booksTab === 'statements' && (
+              <>
+                <div className="dept-pills" style={{ marginTop: 10 }}>
+                  {STMT_KINDS.map(([k, label]) => (
+                    <button key={k} className={`pill ${stmtKind === k ? 'active' : ''}`} onClick={() => { setStmtKind(k); loadBooksStmt(k, stmtFrom, stmtTo); }}>{label}</button>
+                  ))}
+                </div>
+                <div className="quick-actions" style={{ marginTop: 8 }}>
+                  <input type="date" value={stmtFrom} onChange={(e) => setStmtFrom(e.target.value)} />
+                  <span className="muted">to</span>
+                  <input type="date" value={stmtTo} onChange={(e) => setStmtTo(e.target.value)} />
+                  <button className="btn-primary sm" onClick={() => loadBooksStmt(stmtKind, stmtFrom, stmtTo)}>Apply</button>
+                  <button className="btn-ghost sm" onClick={() => { setStmtFrom(''); setStmtTo(''); loadBooksStmt(stmtKind, '', ''); }}>Last 12 months</button>
+                  <button className="btn-ghost sm" onClick={() => downloadBooksCsv(stmtKind, stmtFrom, stmtTo)}><Icon name="download" size={13} /> Download CSV</button>
+                </div>
+                {booksStmt && booksStmt.buckets && (
+                  <div className="card" style={{ background: 'var(--surface-2)', marginTop: 10 }}>
+                    {booksStmt.buckets.map((b) => (
+                      <div key={b.month} className="inv-line">
+                        <span>{b.month}</span>
+                        {stmtKind === 'pl' && <><span>{fmt(b.revenue)}</span><span style={{ color: 'var(--danger, #c0392b)' }}>{fmt(b.expenses)}</span><b>{fmt(b.profit)}</b></>}
+                        {stmtKind === 'cashflow' && <><span>{fmt(b.money_in)}</span><span style={{ color: 'var(--danger, #c0392b)' }}>{fmt(b.money_out)}</span><b>{fmt(b.net)}</b></>}
+                      </div>
+                    ))}
+                    <div className="inv-line" style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}>
+                      <b>Total</b>
+                      {stmtKind === 'pl' && <><b>{fmt(booksStmt.total_revenue)}</b><b>{fmt(booksStmt.total_expenses)}</b><b>{fmt(booksStmt.total_profit)}</b></>}
+                      {stmtKind === 'cashflow' && <><b>{fmt(booksStmt.total_in)}</b><b>{fmt(booksStmt.total_out)}</b><b>{fmt(booksStmt.net)}</b></>}
+                    </div>
+                  </div>
+                )}
+                {booksStmt && booksStmt.rows && (
+                  <div className="card" style={{ background: 'var(--surface-2)', marginTop: 10 }}>
+                    {booksStmt.rows.slice(0, 50).map((r) => (
+                      <div key={r.id ?? r.name ?? r.number} className="inv-line">
+                        {stmtKind === 'receivables' && <><span><b>{r.number}</b> · {r.contact}</span><span>{r.due_date} · {r.status}</span><b>{fmt(r.balance)}</b></>}
+                        {stmtKind === 'payables' && <><span><b>{r.category}</b> · {r.description}</span><span>{r.expense_date}</span><b>{fmt(r.amount)}</b></>}
+                        {stmtKind === 'stock' && <><span><b>{r.name}</b> {r.sku ? `· ${r.sku}` : ''}</span><span>{r.stock} × {fmt(r.unit_cost)}</span><b>{fmt(r.value)}</b></>}
+                      </div>
+                    ))}
+                    {booksStmt.rows.length === 0 && <p className="muted">Nothing in this period.</p>}
+                    <div className="inv-line" style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}>
+                      <b>Total</b><b>{fmt(booksStmt.total)}</b>
+                    </div>
+                  </div>
+                )}
+                <div className="inv-head" style={{ marginTop: 16 }}>
+                  <h3><Icon name="user" size={14} /> Customer statement</h3>
+                </div>
+                <div className="quick-actions" style={{ marginTop: 0 }}>
+                  <select value={custStmtId} onChange={(e) => setCustStmtId(e.target.value)}>
+                    <option value="">Pick a customer</option>
+                    {contacts.map((c) => <option key={c.id} value={c.id}>{c.company || c.name}</option>)}
+                  </select>
+                  <button className="btn-primary sm" onClick={async () => {
+                    if (!custStmtId) { alert('Pick a customer first'); return; }
+                    try { setCustStmt(await api(`/books/customer-statement/${custStmtId}`)); } catch (e) { alert(e.message || 'Could not load the statement'); }
+                  }}>Open statement</button>
+                </div>
+                {custStmt && (
+                  <div className="card" style={{ background: 'var(--surface-2)', marginTop: 10 }}>
+                    <div className="inv-line"><b>{custStmt.contact.company || custStmt.contact.name}</b><span className="muted">{custStmt.contact.phone || custStmt.contact.email || ''}</span></div>
+                    <div className="inv-line"><span>Balance</span><b>{fmt(custStmt.balance)}</b></div>
+                    {custStmt.invoices.length > 0 && (
+                      <>
+                        <div className="inv-line muted" style={{ fontSize: 12 }}><span>Invoices</span><span>Paid / Total</span></div>
+                        {custStmt.invoices.map((i) => (
+                          <div key={i.id} className="inv-line"><span>{i.number} · {i.status}</span><span>{fmt(i.paid_ngn || 0)} / {fmt(i.ngn_total || i.total)}</span></div>
+                        ))}
+                      </>
+                    )}
+                    {(custStmt.ledger || []).length > 0 && (
+                      <>
+                        <div className="inv-line muted" style={{ fontSize: 12, marginTop: 8 }}><span>Ledger</span><span>Balance after</span></div>
+                        {custStmt.ledger.slice(-30).map((l) => (
+                          <div key={l.id} className="inv-line">
+                            <span style={{ fontSize: 12.5 }}>{String(l.created_at || '').slice(0, 10)} · {l.source}{l.source_ref ? ` ${l.source_ref}` : ''} {l.note ? `· ${l.note}` : ''}</span>
+                            <span>{l.direction === 'debit' ? 'Dr' : 'Cr'} {fmt(l.amount_ngn)} → <b>{fmt(l.balance_after)}</b></span>
+                          </div>
+                        ))}
+                      </>
+                    )}
+                    {!custStmt.ledger?.length && <p className="muted">No ledger entries yet.</p>}
+                  </div>
+                )}
               </>
             )}
           </div>
