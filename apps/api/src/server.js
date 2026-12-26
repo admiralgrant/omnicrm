@@ -69,8 +69,8 @@ const SECTION_ACCESS = {
   sales: ['dashboard', 'sales', 'customers', 'inbox', 'invoices', 'followups', 'feedback', 'reports', 'pipeline'],
   support: ['dashboard', 'support', 'inbox', 'feedback', 'reports'],
   inventory: ['dashboard', 'inventory', 'product', 'reports'],
-  hr: ['dashboard', 'hr', 'reports'],
-  account: ['dashboard', 'invoices', 'reports'],
+  hr: ['dashboard', 'hr', 'reports', 'books'],
+  account: ['dashboard', 'invoices', 'reports', 'books'],
 };
 const gate = (section) => (req, reply, done) => {
   const dept = req.user.dept;
@@ -1635,6 +1635,14 @@ const HOW_TO_INDEX = {
   'report': "Reports shows your sales, receivables, stock and performance by period, pulled live from your data.",
   'onboarding': "Every section has an onboarding guide at the top explaining what it does and what you need. Dismiss each one when you are comfortable.",
   'signup': "New registrations land on the owner's dashboard Inbound card in real time, with verified or pending status, and sync to the accounts sheet automatically.",
+  'books': "Books is your basic bookkeeping on the Basic plan: a cash book for every naira in and out, bank statement import that matches itself against your payments and expenses, financial statements (P&L, cash flow, receivables, payables, stock) and a per-customer statement. It lives in the sidebar under Books.",
+  'cash book': "Books → Cash book. Log every naira in and out with a date, type (in/out), amount, category, description, party and account (cash, bank or momo). Filter by month and delete a row if you entered it wrong.",
+  'bank sync': "Books → Bank sync. Upload or paste your bank statement CSV (Date, Description, Amount — or Money In / Money Out — or Debit / Credit columns). Each row is matched automatically against your payments, expenses and cash book; match the leftovers by hand or ignore them.",
+  'bank statement': "Books → Bank sync accepts your bank statement CSV with Date, Description and Amount columns (Money In / Money Out and Debit / Credit layouts work too). Rows that match your records are marked matched; the rest wait for you to match or ignore them.",
+  'reconciliation': "Books → Bank sync is the reconciliation screen. Import the statement, and every row is compared with your payments, expenses and cash book. Auto-matched rows are marked matched; the rest show a suggested match or wait for you to pair or ignore them.",
+  'statement': "Books → Statements. P&L shows revenue minus expenses per month, Cash flow shows money in and out, Receivables lists unpaid invoices, Payables lists expenses, Stock values your inventory. Pick a date range and download any of them as CSV.",
+  'profit': "Books → Statements → P&L shows your profit per month: revenue (payments received) minus expenses, with totals for the period you pick.",
+  'cash position': "Books shows your cash position on the dashboard snapshot and in the Books section: payments received plus cash book money in, minus expenses and money out. It is an estimate from your records, not a bank balance.",
 };
 
 // deep troubleshooting knowledge (symptom -> diagnosis + fix), evidence-based where possible
@@ -1659,6 +1667,9 @@ const TROUBLESHOOT_INDEX = [
   ['verification', "Email verification is required for new accounts. If the link is missing, check spam, then use Resend verification on the login screen. Verified accounts log in normally."],
   ['demo', "Demo links open a read-only guest view so visitors can browse safely. To use the full app, sign in with your own account from the main page."],
   ['stage', "Set a customer's pipeline stage from the customer form, then move them along in the Pipeline section: lead, engaged, proposal, negotiation, won."],
+  ['bank import', "If a bank import row does not match anything, the amount or date differs from your records by more than a tiny rounding or a few days. Open Books → Bank sync, find the unmatched row and pair it by hand with the right cash book entry, or ignore it so it stays out of your statements."],
+  ['books', "If Books is missing from your sidebar, it is switched off for your plan or organization. The owner can turn it on in Settings under feature access, or ask the Zoria Access team. Nothing is broken, it is access control working."],
+  ['statement wrong', "If a Books statement looks wrong, check the date range first — statements only cover the from/to dates you pick. Revenue counts confirmed payments, expenses count the Expenses module, and the cash book adds to cash flow only. Still off? Say talk to a human."],
 ];
 
 function zuriOrgReply(message, ctx) {
@@ -1681,6 +1692,7 @@ function zuriOrgReply(message, ctx) {
       ads: "You're on Ads Studio: plan campaigns, set budgets and see our 10% fee up front. Live delivery unlocks once your Meta connection is verified.",
       wallet: "You're on Wallet: your virtual balance and every movement in one ledger.",
       expenses: "You're on Expenses: record spending by category and see reports by period.",
+      books: "You're on Books: the cash book, bank sync with automatic matching, financial statements (P&L, cash flow, receivables, payables, stock) and customer statements. Included on the Basic plan.",
       hr: "You're on HR: staff, onboarding, payroll runs, salary advances, pension, HMO and leave.",
       settings: "You're on Settings: data exports, integrations and your store link.",
       profile: "You're on your Profile: business details, logo and the checklist that feeds your invoices.",
@@ -1801,7 +1813,7 @@ app.post('/zuri/org/chat', { preHandler: requireAuth }, async (req, reply) => {
   let llmReply = null;
   if (process.env.LLM_API_KEY) {
     llmReply = await askLLM(
-      `You are Zuri inside Zoria Access CRM, helping a registered user of the "${ctx.tier}" plan. ${ctx.view ? `They are currently on the ${ctx.view}${ctx.dept ? ' ' + ctx.dept : ''} screen, so frame answers around what they see there.` : ''} Their sections: ${ctx.sections.join(', ')}. Keep answers under 70 words, honest, no invented features. You can read their org: ${ctx.contacts} contacts, ${ctx.staff} staff, ${ctx.debtors.length} debtors, ${ctx.unpaid.length} unpaid invoices, ${ctx.low.length} low-stock products, wallet ₦${Number(ctx.wallet).toLocaleString()}. Product facts: pricing ladder Basic ₦13,999/mo (₦5,999 first month), Start ₦24,999, Grow ₦39,999, Scale ₦59,999, yearly saves 9%. "Zoria" means dawn, pronounced Zoh-ree-ah. Every customer balance is traceable in the Ledger with origin notes. New signups must verify their email (link from onboarding@resend.dev, resend from the login screen); the owner sees signups on the Inbound card and the super admin sees everything in the platform console. Every section has an onboarding guide explaining what it does and what is needed. The Sales Pipeline is in the sidebar under Sell. CSV import lives in Customers, CSV export in Settings under Data. If they ask for a human or something you cannot do, tell them you are flagging the team.`,
+      `You are Zuri inside Zoria Access CRM, helping a registered user of the "${ctx.tier}" plan. ${ctx.view ? `They are currently on the ${ctx.view}${ctx.dept ? ' ' + ctx.dept : ''} screen, so frame answers around what they see there.` : ''} Their sections: ${ctx.sections.join(', ')}. Keep answers under 70 words, honest, no invented features. You can read their org: ${ctx.contacts} contacts, ${ctx.staff} staff, ${ctx.debtors.length} debtors, ${ctx.unpaid.length} unpaid invoices, ${ctx.low.length} low-stock products, wallet ₦${Number(ctx.wallet).toLocaleString()}. Product facts: pricing ladder Basic ₦13,999/mo (₦5,999 first month), Start ₦24,999, Grow ₦39,999, Scale ₦59,999, yearly saves 9%. "Zoria" means dawn, pronounced Zoh-ree-ah. Every customer balance is traceable in the Ledger with origin notes. New signups must verify their email (link from onboarding@resend.dev, resend from the login screen); the owner sees signups on the Inbound card and the super admin sees everything in the platform console. Every section has an onboarding guide explaining what it does and what is needed. The Sales Pipeline is in the sidebar under Sell. CSV import lives in Customers, CSV export in Settings under Data. Books (included on Basic) is the bookkeeping module: cash book, bank statement import with auto-matching, P&L/cash flow/receivables/payables/stock statements and customer statements, all under Books in the sidebar. If they ask for a human or something you cannot do, tell them you are flagging the team.`,
       `User: ${message}`,
     );
   }
@@ -1819,7 +1831,7 @@ app.get('/inbound/zuri-feed', { preHandler: requireAuth }, async (req, reply) =>
 });
 
 // ---- org feature switches (admin) ----
-const ALL_SECTIONS = ['dashboard', 'customers', 'inbox', 'invoices', 'orders', 'mail', 'followups', 'feedback', 'reports', 'pipeline', 'hr', 'ads', 'wallet', 'expenses', 'chat', 'product', 'inventory', 'sales', 'support', 'account', 'profile', 'settings', 'production'];
+const ALL_SECTIONS = ['dashboard', 'customers', 'inbox', 'invoices', 'orders', 'mail', 'followups', 'feedback', 'reports', 'pipeline', 'hr', 'ads', 'wallet', 'expenses', 'chat', 'product', 'inventory', 'sales', 'support', 'account', 'profile', 'settings', 'production', 'books'];
 const TIERS = {
   basic: {
     label: 'Basic',
@@ -1827,7 +1839,7 @@ const TIERS = {
     trial: '₦5,999 first month',
     staff_cap: 1,
     contact_cap: 100,
-    features: ['dashboard', 'customers', 'product', 'inventory', 'invoices', 'expenses', 'profile'],
+    features: ['dashboard', 'customers', 'product', 'inventory', 'invoices', 'expenses', 'books', 'profile'],
     channels: [],
   },
   start: {
@@ -3660,6 +3672,424 @@ app.delete('/expenses/:id', { preHandler: requireAuth }, async (req, reply) => {
   if (!expenseSeeAll(req.user) && existing.staff_id !== req.user.staff_id) return reply.code(403).send({ error: 'You can only delete your own expenses' });
   db.prepare('DELETE FROM expenses WHERE id = ?').run(req.params.id);
   return { ok: true };
+});
+
+// ---- Books: BASIC-tier bookkeeping (cash book, bank sync, statements) ----
+const BOOK_CATEGORIES = ['Sales', 'Other income', 'Rent', 'Salaries & wages', 'Stock & materials', 'Transport', 'Fuel & power', 'Airtime & data', 'Bank charges', 'Office & admin', 'Marketing', 'Miscellaneous'];
+const booksOn = (userId) => {
+  if (userId === 1) return true; // the platform's own admin account has every feature
+  const base = tierFeatures(userId);
+  const custom = orgFeatures(userId) || {};
+  return !!(custom.books ?? base.books ?? false);
+};
+// dept access (owner sees everything; accountant/HR staff allowed) + tier feature switch
+const booksGate = (req, reply, done) => {
+  const dept = req.user.dept;
+  if (dept) {
+    const allowed = SECTION_ACCESS[dept] || [];
+    if (!allowed.includes('books')) return reply.code(403).send({ error: `Your department (${dept}) does not have access to Books.` });
+  }
+  if (!booksOn(req.user.id)) return reply.code(403).send({ error: 'Books is included on the Basic plan. Ask the Zoria Access team to switch it on for your organization.' });
+  done();
+};
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const normDate = (d) => {
+  const s = String(d || '').trim();
+  if (!s) return null;
+  const m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/); // DD/MM/YYYY or MM/DD/YYYY is ambiguous; assume DD/MM (Nigerian banks)
+  if (m) {
+    const [, a, b, y] = m;
+    const year = y.length === 2 ? `20${y}` : y;
+    const first = Number(a), second = Number(b);
+    if (first > 12 && second <= 12) return `${year}-${String(second).padStart(2, '0')}-${String(first).padStart(2, '0')}`;
+    return `${year}-${String(second).padStart(2, '0')}-${String(first).padStart(2, '0')}`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  return null;
+};
+const parseAmount = (s) => {
+  let v = String(s ?? '').replace(/[₦NGN\s,]/gi, '').replace(/^₦/, '');
+  if (!v) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(v)) { neg = true; v = v.slice(1, -1); }
+  if (/^-/.test(v)) { neg = true; v = v.replace(/^-/, ''); }
+  if (!/^\d+(\.\d+)?$/.test(v)) return null;
+  const n = Number(v);
+  if (!isFinite(n)) return null;
+  return neg ? -n : n;
+};
+// tolerant CSV parse (quoted fields, commas inside quotes, CR/LF line endings)
+const parseCsv = (text) => {
+  const rows = [];
+  let row = []; let field = ''; let inQ = false;
+  const push = () => { row.push(field); field = ''; };
+  const endRow = () => { push(); if (row.some((f) => f.trim() !== '')) rows.push(row); row = []; };
+  const src = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQ) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { field += '"'; i++; } else inQ = false;
+      } else field += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') push();
+    else if (ch === '\n') endRow();
+    else field += ch;
+  }
+  endRow();
+  return rows;
+};
+// best-effort auto-match of one import row against the money trail (transactions preferred)
+const matchImportRow = (userId, date, amount, importedId) => {
+  const a = Math.abs(Number(amount) || 0);
+  const d = date || '';
+  const nearAmount = (x) => Math.abs(Math.abs(Number(x || 0)) - a) <= 1;
+  const nearDate = (x) => { // within 3 days
+    if (!d || !x || x === null) return true;
+    const t1 = new Date(d).getTime(); const t2 = new Date(String(x).slice(0, 10)).getTime();
+    if (isNaN(t1) || isNaN(t2)) return true;
+    return Math.abs(t1 - t2) <= 3 * 86400000;
+  };
+  const tx = db.prepare('SELECT * FROM transactions WHERE user_id = ? ORDER BY date DESC LIMIT 500').all(userId)
+    .find((t) => nearAmount(t.amount) && nearDate(t.date));
+  if (tx) return { table: 'transactions', id: tx.id, label: `${tx.type === 'in' ? 'Money in' : 'Money out'} ₦${Number(tx.amount).toLocaleString()} · ${tx.description || tx.category} · ${tx.date}` };
+  const pay = db.prepare("SELECT * FROM invoice_payments WHERE user_id = ? AND status = 'confirmed' ORDER BY id DESC LIMIT 500").all(userId)
+    .find((p) => nearAmount(p.amount_ngn) && nearDate(String(p.confirmed_at || p.created_at || '').slice(0, 10)));
+  if (pay) return { table: 'invoice_payments', id: pay.id, label: `Payment ₦${Number(pay.amount_ngn).toLocaleString()}${pay.note ? ' · ' + pay.note : ''}` };
+  const ex = db.prepare('SELECT * FROM expenses WHERE user_id = ? ORDER BY expense_date DESC LIMIT 500').all(userId)
+    .find((e) => nearAmount(e.amount_ngn) && nearDate(e.expense_date));
+  if (ex) return { table: 'expenses', id: ex.id, label: `${ex.category} ₦${Number(ex.amount_ngn).toLocaleString()} · ${ex.description || ''} · ${ex.expense_date}` };
+  return null;
+};
+
+app.get('/books/categories', { preHandler: [requireAuth, booksGate] }, async () => ({ categories: BOOK_CATEGORIES }));
+
+app.get('/books/transactions', { preHandler: [requireAuth, booksGate] }, async (req) => {
+  const { month } = req.query || {};
+  const rows = month
+    ? db.prepare("SELECT * FROM transactions WHERE user_id = ? AND strftime('%Y-%m', date) = ? ORDER BY date DESC, id DESC").all(req.user.id, month)
+    : db.prepare('SELECT * FROM transactions WHERE user_id = ? ORDER BY date DESC, id DESC LIMIT 500').all(req.user.id);
+  const totals = db.prepare(`SELECT
+    COALESCE(SUM(CASE WHEN type = 'in' THEN amount ELSE 0 END), 0) AS total_in,
+    COALESCE(SUM(CASE WHEN type = 'out' THEN amount ELSE 0 END), 0) AS total_out
+    FROM transactions WHERE user_id = ? ${month ? "AND strftime('%Y-%m', date) = ?" : ''}`)
+    .get(...(month ? [req.user.id, month] : [req.user.id]));
+  return { transactions: rows, total_in: totals.total_in, total_out: totals.total_out, categories: BOOK_CATEGORIES };
+});
+
+app.post('/books/transactions', { preHandler: [requireAuth, booksGate] }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  if (!isOps(req.user)) return reply.code(403).send({ error: 'Only the owner, admin or accounts can write the books.' });
+  const b = req.body || {};
+  const amount = Math.abs(Number(b.amount));
+  if (!(amount > 0)) return reply.code(400).send({ error: 'A positive amount is required' });
+  const type = b.type === 'in' ? 'in' : 'out';
+  const account = ['cash', 'bank', 'momo'].includes(b.account) ? b.account : 'cash';
+  const info = db.prepare(`INSERT INTO transactions (user_id, date, type, amount, category, description, party, account)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(req.user.id, b.date || new Date().toISOString().slice(0, 10), type, amount,
+      b.category || 'Miscellaneous', b.description || null, b.party || null, account);
+  return { transaction: db.prepare('SELECT * FROM transactions WHERE id = ?').get(info.lastInsertRowid) };
+});
+
+app.delete('/books/transactions/:id', { preHandler: [requireAuth, booksGate] }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  if (!isOps(req.user)) return reply.code(403).send({ error: 'Only the owner, admin or accounts can write the books.' });
+  const existing = db.prepare('SELECT id FROM transactions WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!existing) return reply.code(404).send({ error: 'Transaction not found' });
+  db.prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
+  db.prepare('UPDATE bank_imports SET status = ?, matched_tx_id = NULL WHERE matched_tx_id = ? AND user_id = ?').run('unmatched', req.params.id, req.user.id);
+  return { ok: true };
+});
+
+app.post('/books/bank-import', { preHandler: [requireAuth, booksGate] }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  if (!isOps(req.user)) return reply.code(403).send({ error: 'Only the owner, admin or accounts can write the books.' });
+  const csv = String(req.body?.csv || '');
+  if (!csv.trim()) return reply.code(400).send({ error: 'csv text is required' });
+  const rows = parseCsv(csv);
+  if (rows.length < 2) return reply.code(400).send({ error: 'CSV must have a header row and at least one data row' });
+  const header = rows[0].map((h) => String(h).toLowerCase().trim());
+  const col = (names) => {
+    for (const n of names) {
+      const i = header.findIndex((h) => h === n || h.startsWith(n));
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const cDate = col(['date', 'transaction date', 'value date', 'posted date', 'booked date']);
+  const cDesc = col(['description', 'narrative', 'details', 'particulars', 'memo', 'remarks', 'transaction details']);
+  const cAmount = col(['amount', 'transaction amount', 'value']);
+  const cIn = col(['money in', 'credit', 'deposit', 'paid in', 'inflow', 'deposits']);
+  const cOut = col(['money out', 'debit', 'withdrawal', 'paid out', 'outflow', 'withdrawals']);
+  if (cDate < 0 || cDesc < 0 || (cAmount < 0 && (cIn < 0 || cOut < 0))) {
+    return reply.code(400).send({ error: 'Could not find the columns. Expected headers like: Date, Description, Amount (or Money In / Money Out, or Debit / Credit).' });
+  }
+  let imported = 0, matched = 0, skipped = 0;
+  const suggestions = [];
+  const stmt = db.prepare('INSERT INTO bank_imports (user_id, date, description, amount, status, matched_tx_id) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const r of rows.slice(1)) {
+    const date = normDate(r[cDate]);
+    const desc = String(r[cDesc] || '').trim();
+    let amount;
+    if (cAmount >= 0) amount = parseAmount(r[cAmount]);
+    else {
+      const inV = parseAmount(r[cIn] || '0') || 0;
+      const outV = parseAmount(r[cOut] || '0') || 0;
+      amount = inV - outV;
+      if (inV === 0 && outV === 0 && !(r[cIn] || '').trim() && !(r[cOut] || '').trim()) amount = null;
+    }
+    if (amount === null || amount === undefined || !date || !desc) { skipped++; continue; }
+    const info = stmt.run(req.user.id, date, desc.slice(0, 200), amount, 'unmatched', null);
+    imported++;
+    const hit = matchImportRow(req.user.id, date, amount, info.lastInsertRowid);
+    if (hit) {
+      if (hit.table === 'transactions') {
+        db.prepare("UPDATE bank_imports SET status = 'matched', matched_tx_id = ? WHERE id = ?").run(hit.id, info.lastInsertRowid);
+        matched++;
+      } else {
+        suggestions.push({ import_id: Number(info.lastInsertRowid), date, description: desc, amount, suggested_ref: hit });
+      }
+    }
+  }
+  return { imported, matched, unmatched: imported - matched, skipped, suggestions };
+});
+
+app.get('/books/bank-imports', { preHandler: [requireAuth, booksGate] }, async (req) => {
+  const { status } = req.query || {};
+  const rows = (['unmatched', 'matched', 'ignored'].includes(status)
+    ? db.prepare('SELECT b.*, t.date AS tx_date, t.description AS tx_description, t.amount AS tx_amount FROM bank_imports b LEFT JOIN transactions t ON t.id = b.matched_tx_id WHERE b.user_id = ? AND b.status = ? ORDER BY b.id DESC LIMIT 500').all(req.user.id, status)
+    : db.prepare('SELECT b.*, t.date AS tx_date, t.description AS tx_description, t.amount AS tx_amount FROM bank_imports b LEFT JOIN transactions t ON t.id = b.matched_tx_id WHERE b.user_id = ? ORDER BY b.id DESC LIMIT 500').all(req.user.id));
+  return { imports: rows };
+});
+
+app.post('/books/bank-imports/:id/match', { preHandler: [requireAuth, booksGate] }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  if (!isOps(req.user)) return reply.code(403).send({ error: 'Only the owner, admin or accounts can write the books.' });
+  const row = db.prepare('SELECT * FROM bank_imports WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!row) return reply.code(404).send({ error: 'Import row not found' });
+  const txId = Number(req.body?.transaction_id);
+  if (!(txId > 0)) return reply.code(400).send({ error: 'transaction_id is required' });
+  let tx = db.prepare('SELECT * FROM transactions WHERE id = ? AND user_id = ?').get(txId, req.user.id);
+  let created = false;
+  if (!tx) {
+    // the referenced transaction doesn't exist: create it from the import row
+    const type = Number(row.amount) >= 0 ? 'in' : 'out';
+    const info = db.prepare(`INSERT INTO transactions (user_id, date, type, amount, category, description, party, account)
+      VALUES (?, ?, ?, ?, 'Bank charges', ?, NULL, 'bank')`)
+      .run(req.user.id, row.date || new Date().toISOString().slice(0, 10), type, Math.abs(Number(row.amount)), row.description || 'Bank import');
+    tx = db.prepare('SELECT * FROM transactions WHERE id = ?').get(info.lastInsertRowid);
+    created = true;
+  }
+  db.prepare("UPDATE bank_imports SET status = 'matched', matched_tx_id = ? WHERE id = ? AND user_id = ?").run(tx.id, row.id, req.user.id);
+  return { ok: true, matched_tx_id: tx.id, created };
+});
+
+app.post('/books/bank-imports/:id/ignore', { preHandler: [requireAuth, booksGate] }, async (req, reply) => {
+  if (req.user.guest) return reply.code(403).send({ error: 'Read-only guest' });
+  if (!isOps(req.user)) return reply.code(403).send({ error: 'Only the owner, admin or accounts can write the books.' });
+  const row = db.prepare('SELECT * FROM bank_imports WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!row) return reply.code(404).send({ error: 'Import row not found' });
+  db.prepare("UPDATE bank_imports SET status = 'ignored', matched_tx_id = NULL WHERE id = ? AND user_id = ?").run(row.id, req.user.id);
+  return { ok: true };
+});
+
+app.get('/books/snapshot', { preHandler: [requireAuth, booksGate] }, async (req) => {
+  const uid = req.user.id;
+  const today = new Date().toISOString().slice(0, 10);
+  const mth = today.slice(0, 7);
+  const todayRevenue = db.prepare("SELECT COALESCE(SUM(amount_ngn),0) AS n FROM contact_ledger WHERE user_id = ? AND direction = 'credit' AND source = 'payment' AND date(created_at) = ?").get(uid, today).n;
+  const mtdRevenue = db.prepare("SELECT COALESCE(SUM(amount_ngn),0) AS n FROM contact_ledger WHERE user_id = ? AND direction = 'credit' AND source = 'payment' AND strftime('%Y-%m', created_at) = ?").get(uid, mth).n;
+  const mtdExpenses = db.prepare("SELECT COALESCE(SUM(amount_ngn),0) AS n FROM expenses WHERE user_id = ? AND strftime('%Y-%m', expense_date) = ?").get(uid, mth).n;
+  const paymentsIn = db.prepare("SELECT COALESCE(SUM(amount_ngn),0) AS n FROM invoice_payments WHERE user_id = ? AND status = 'confirmed'").get(uid).n;
+  const txSums = db.prepare(`SELECT
+    COALESCE(SUM(CASE WHEN type = 'in' THEN amount ELSE 0 END), 0) AS total_in,
+    COALESCE(SUM(CASE WHEN type = 'out' THEN amount ELSE 0 END), 0) AS total_out
+    FROM transactions WHERE user_id = ?`).get(uid);
+  const expensesTotal = db.prepare('SELECT COALESCE(SUM(amount_ngn),0) AS n FROM expenses WHERE user_id = ?').get(uid).n;
+  const receivables = db.prepare('SELECT COALESCE(SUM(ngn_total - COALESCE(paid_ngn,0)),0) AS n FROM invoices WHERE user_id = ? AND ngn_total > COALESCE(paid_ngn,0)').get(uid).n;
+  const overdue = db.prepare("SELECT COALESCE(SUM(ngn_total - COALESCE(paid_ngn,0)),0) AS n FROM invoices WHERE user_id = ? AND status IN ('sent','partial','overdue') AND due_date < date('now')").get(uid).n;
+  const stock = db.prepare('SELECT COALESCE(SUM(stock * unit_cost),0) AS v, SUM(CASE WHEN stock <= low_stock_at THEN 1 ELSE 0 END) AS low FROM products WHERE user_id = ?').get(uid);
+  const topProducts = db.prepare(`SELECT p.name, ROUND(SUM(ii.amount),2) AS revenue
+    FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id JOIN products p ON p.id = ii.product_id
+    WHERE i.user_id = ? AND ii.product_id IS NOT NULL AND i.status IN ('paid','partial')
+    GROUP BY p.id ORDER BY revenue DESC LIMIT 5`).all(uid);
+  const topCustomers = db.prepare(`SELECT COALESCE(NULLIF(c.company,''), c.name) AS name, ROUND(SUM(l.amount_ngn),2) AS revenue
+    FROM contact_ledger l JOIN contacts c ON c.id = l.contact_id
+    WHERE l.user_id = ? AND l.direction = 'credit' AND l.source = 'payment'
+    GROUP BY c.id ORDER BY revenue DESC LIMIT 5`).all(uid);
+  return {
+    today_revenue: r2(todayRevenue),
+    mtd_revenue: r2(mtdRevenue),
+    mtd_profit: r2(mtdRevenue - mtdExpenses),
+    cash_position: r2(paymentsIn + txSums.total_in - expensesTotal - txSums.total_out),
+    receivables: r2(receivables),
+    overdue: r2(overdue),
+    payables: r2(expensesTotal),
+    stock_value: r2(stock.v),
+    low_stock_count: stock.low || 0,
+    top_products: topProducts.map((p) => ({ name: p.name, revenue: r2(p.revenue) })),
+    top_customers: topCustomers.map((c) => ({ name: c.name, revenue: r2(c.revenue) })),
+  };
+});
+
+// monthly buckets between from/to (YYYY-MM-DD, defaults: trailing 12 months)
+const monthKey = (y, m) => `${y}-${String(m + 1).padStart(2, '0')}`;
+const monthBuckets = (from, to) => {
+  const now = new Date();
+  let fy = now.getFullYear(), fm = now.getMonth() - 11;
+  if (from && /^\d{4}-\d{2}/.test(String(from))) {
+    const [y, m] = String(from).slice(0, 7).split('-').map(Number);
+    fy = y; fm = m - 1;
+  }
+  let endY = now.getFullYear(), endM = now.getMonth();
+  if (to && /^\d{4}-\d{2}/.test(String(to))) {
+    const [y, m] = String(to).slice(0, 7).split('-').map(Number);
+    endY = y; endM = m - 1;
+  }
+  const buckets = [];
+  let y = fy, m = fm, guard = 0;
+  while (guard++ < 48) {
+    if (y > endY || (y === endY && m > endM)) break;
+    buckets.push(monthKey(y, m));
+    m++;
+    if (m > 11) { m = 0; y++; }
+  }
+  return buckets;
+};
+const rangeSpan = (from, to) => {
+  const now = new Date();
+  const f = from || `${monthKey(now.getFullYear(), now.getMonth() - 11)}-01`;
+  const t = to || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return { f, t, months: monthBuckets(f, t) };
+};
+
+app.get('/books/statements', { preHandler: [requireAuth, booksGate] }, async (req, reply) => {
+  const kind = ['pl', 'cashflow', 'receivables', 'payables', 'stock'].includes(req.query?.kind) ? req.query.kind : 'pl';
+  const uid = req.user.id;
+  const { f, t, months } = rangeSpan(req.query?.from, req.query?.to);
+  if (kind === 'pl') {
+    const rev = Object.fromEntries(db.prepare(`SELECT strftime('%Y-%m', created_at) AS m, SUM(amount_ngn) AS n FROM contact_ledger
+      WHERE user_id = ? AND direction = 'credit' AND source = 'payment' AND date(created_at) >= ? AND date(created_at) <= ?
+      GROUP BY m`).all(uid, f, t).map((r) => [r.m, r.n]));
+    const exp = Object.fromEntries(db.prepare(`SELECT strftime('%Y-%m', expense_date) AS m, SUM(amount_ngn) AS n FROM expenses
+      WHERE user_id = ? AND expense_date >= ? AND expense_date <= ? GROUP BY m`).all(uid, f, t).map((r) => [r.m, r.n]));
+    const buckets = months.map((m) => {
+      const revenue = r2(rev[m] || 0); const expenses = r2(exp[m] || 0);
+      return { month: m, revenue, expenses, profit: r2(revenue - expenses) };
+    });
+    return { kind, from: f, to: t, buckets, total_revenue: r2(buckets.reduce((s, b) => s + b.revenue, 0)), total_expenses: r2(buckets.reduce((s, b) => s + b.expenses, 0)), total_profit: r2(buckets.reduce((s, b) => s + b.profit, 0)) };
+  }
+  if (kind === 'cashflow') {
+    const inRows = [
+      ...db.prepare(`SELECT strftime('%Y-%m', created_at) AS m, amount_ngn AS n FROM wallet_transactions WHERE user_id = ? AND direction = 'in' AND date(created_at) >= ? AND date(created_at) <= ?`).all(uid, f, t),
+      ...db.prepare(`SELECT strftime('%Y-%m', date) AS m, amount AS n FROM transactions WHERE user_id = ? AND type = 'in' AND date >= ? AND date <= ?`).all(uid, f, t),
+    ];
+    const outRows = [
+      ...db.prepare(`SELECT strftime('%Y-%m', created_at) AS m, amount_ngn AS n FROM wallet_transactions WHERE user_id = ? AND direction = 'out' AND date(created_at) >= ? AND date(created_at) <= ?`).all(uid, f, t),
+      ...db.prepare(`SELECT strftime('%Y-%m', date) AS m, amount AS n FROM transactions WHERE user_id = ? AND type = 'out' AND date >= ? AND date <= ?`).all(uid, f, t),
+      ...db.prepare(`SELECT strftime('%Y-%m', expense_date) AS m, amount_ngn AS n FROM expenses WHERE user_id = ? AND expense_date >= ? AND expense_date <= ?`).all(uid, f, t),
+    ];
+    const sum = (rows) => rows.reduce((s, r) => s + (Number(r.n) || 0), 0);
+    const gi = {}; const go = {};
+    for (const r of inRows) gi[r.m] = (gi[r.m] || 0) + (Number(r.n) || 0);
+    for (const r of outRows) go[r.m] = (go[r.m] || 0) + (Number(r.n) || 0);
+    const buckets = months.map((m) => {
+      const money_in = r2(gi[m] || 0); const money_out = r2(go[m] || 0);
+      return { month: m, money_in, money_out, net: r2(money_in - money_out) };
+    });
+    return { kind, from: f, to: t, buckets, total_in: r2(sum(inRows)), total_out: r2(sum(outRows)), net: r2(sum(inRows) - sum(outRows)) };
+  }
+  if (kind === 'receivables') {
+    const rows = db.prepare(`SELECT i.id, i.number, COALESCE(NULLIF(c.company,''), c.name) AS contact, i.due_date, i.ngn_total AS total,
+        COALESCE(i.paid_ngn,0) AS paid, (i.ngn_total - COALESCE(i.paid_ngn,0)) AS balance, i.status
+      FROM invoices i LEFT JOIN contacts c ON c.id = i.contact_id
+      WHERE i.user_id = ? AND (i.ngn_total - COALESCE(i.paid_ngn,0)) > 0 AND i.due_date >= ? AND i.due_date <= ?
+      ORDER BY i.due_date ASC`).all(uid, f, t);
+    return { kind, from: f, to: t, rows, total: r2(rows.reduce((s, r) => s + (r.balance || 0), 0)) };
+  }
+  if (kind === 'payables') {
+    const rows = db.prepare(`SELECT e.id, e.expense_date, e.category, e.description, e.amount_ngn AS amount
+      FROM expenses e WHERE e.user_id = ? AND e.expense_date >= ? AND e.expense_date <= ? ORDER BY e.expense_date DESC`).all(uid, f, t);
+    return { kind, from: f, to: t, rows, total: r2(rows.reduce((s, r) => s + (r.amount || 0), 0)) };
+  }
+  // stock
+  const rows = db.prepare(`SELECT id, name, sku, category, stock, unit_cost, (stock * unit_cost) AS value
+    FROM products WHERE user_id = ? ORDER BY value DESC`).all(uid);
+  return { kind, from: f, to: t, rows, total: r2(rows.reduce((s, r) => s + (r.value || 0), 0)) };
+});
+
+app.get('/books/statements/export', { preHandler: [requireAuth, booksGate] }, async (req, reply) => {
+  const kind = ['pl', 'cashflow', 'receivables', 'payables', 'stock'].includes(req.query?.kind) ? req.query.kind : 'pl';
+  const st = await (async () => {
+    const uid = req.user.id;
+    const { f, t, months } = rangeSpan(req.query?.from, req.query?.to);
+    if (kind === 'pl') {
+      const rev = Object.fromEntries(db.prepare(`SELECT strftime('%Y-%m', created_at) AS m, SUM(amount_ngn) AS n FROM contact_ledger
+        WHERE user_id = ? AND direction = 'credit' AND source = 'payment' AND date(created_at) >= ? AND date(created_at) <= ? GROUP BY m`).all(uid, f, t).map((r) => [r.m, r.n]));
+      const exp = Object.fromEntries(db.prepare(`SELECT strftime('%Y-%m', expense_date) AS m, SUM(amount_ngn) AS n FROM expenses
+        WHERE user_id = ? AND expense_date >= ? AND expense_date <= ? GROUP BY m`).all(uid, f, t).map((r) => [r.m, r.n]));
+      const buckets = months.map((m) => ({ month: m, revenue: r2(rev[m] || 0), expenses: r2(exp[m] || 0), profit: r2((rev[m] || 0) - (exp[m] || 0)) }));
+      return { title: 'Profit and Loss', head: ['Month', 'Revenue', 'Expenses', 'Profit'], body: buckets.map((b) => [b.month, b.revenue, b.expenses, b.profit]), foot: ['Total', r2(buckets.reduce((s, b) => s + b.revenue, 0)), r2(buckets.reduce((s, b) => s + b.expenses, 0)), r2(buckets.reduce((s, b) => s + b.profit, 0))] };
+    }
+    if (kind === 'cashflow') {
+      const inRows = [
+        ...db.prepare(`SELECT strftime('%Y-%m', created_at) AS m, amount_ngn AS n FROM wallet_transactions WHERE user_id = ? AND direction = 'in' AND date(created_at) >= ? AND date(created_at) <= ?`).all(uid, f, t),
+        ...db.prepare(`SELECT strftime('%Y-%m', date) AS m, amount AS n FROM transactions WHERE user_id = ? AND type = 'in' AND date >= ? AND date <= ?`).all(uid, f, t),
+      ];
+      const outRows = [
+        ...db.prepare(`SELECT strftime('%Y-%m', created_at) AS m, amount_ngn AS n FROM wallet_transactions WHERE user_id = ? AND direction = 'out' AND date(created_at) >= ? AND date(created_at) <= ?`).all(uid, f, t),
+        ...db.prepare(`SELECT strftime('%Y-%m', date) AS m, amount AS n FROM transactions WHERE user_id = ? AND type = 'out' AND date >= ? AND date <= ?`).all(uid, f, t),
+        ...db.prepare(`SELECT strftime('%Y-%m', expense_date) AS m, amount_ngn AS n FROM expenses WHERE user_id = ? AND expense_date >= ? AND expense_date <= ?`).all(uid, f, t),
+      ];
+      const gi = {}; const go = {};
+      for (const r of inRows) gi[r.m] = (gi[r.m] || 0) + (Number(r.n) || 0);
+      for (const r of outRows) go[r.m] = (go[r.m] || 0) + (Number(r.n) || 0);
+      const buckets = months.map((m) => ({ month: m, money_in: r2(gi[m] || 0), money_out: r2(go[m] || 0), net: r2((gi[m] || 0) - (go[m] || 0)) }));
+      const tin = inRows.reduce((s, r) => s + (Number(r.n) || 0), 0); const tout = outRows.reduce((s, r) => s + (Number(r.n) || 0), 0);
+      return { title: 'Cash Flow', head: ['Month', 'Money in', 'Money out', 'Net'], body: buckets.map((b) => [b.month, b.money_in, b.money_out, b.net]), foot: ['Total', r2(tin), r2(tout), r2(tin - tout)] };
+    }
+    if (kind === 'receivables') {
+      const rows = db.prepare(`SELECT i.number, COALESCE(NULLIF(c.company,''), c.name) AS contact, i.due_date, i.ngn_total AS total, COALESCE(i.paid_ngn,0) AS paid, (i.ngn_total - COALESCE(i.paid_ngn,0)) AS balance, i.status
+        FROM invoices i LEFT JOIN contacts c ON c.id = i.contact_id
+        WHERE i.user_id = ? AND (i.ngn_total - COALESCE(i.paid_ngn,0)) > 0 AND i.due_date >= ? AND i.due_date <= ? ORDER BY i.due_date ASC`).all(uid, f, t);
+      return { title: 'Receivables', head: ['Invoice', 'Customer', 'Due date', 'Total', 'Paid', 'Balance', 'Status'], body: rows.map((r) => [r.number, r.contact, r.due_date, r.total, r.paid, r.balance, r.status]), foot: ['Total', '', '', '', '', r2(rows.reduce((s, r) => s + (r.balance || 0), 0)), ''] };
+    }
+    if (kind === 'payables') {
+      const rows = db.prepare(`SELECT e.expense_date, e.category, e.description, e.amount_ngn AS amount FROM expenses e
+        WHERE e.user_id = ? AND e.expense_date >= ? AND e.expense_date <= ? ORDER BY e.expense_date DESC`).all(uid, f, t);
+      return { title: 'Payables', head: ['Date', 'Category', 'Description', 'Amount'], body: rows.map((r) => [r.expense_date, r.category, r.description, r.amount]), foot: ['Total', '', '', r2(rows.reduce((s, r) => s + (r.amount || 0), 0))] };
+    }
+    const rows = db.prepare(`SELECT name, sku, category, stock, unit_cost, (stock * unit_cost) AS value FROM products WHERE user_id = ? ORDER BY value DESC`).all(uid);
+    return { title: 'Stock', head: ['Product', 'SKU', 'Category', 'Stock', 'Unit cost', 'Value'], body: rows.map((r) => [r.name, r.sku || '', r.category || '', r.stock, r.unit_cost, r.value]), foot: ['Total', '', '', '', '', r2(rows.reduce((s, r) => s + (r.value || 0), 0))] };
+  })();
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [];
+  lines.push(st.title);
+  lines.push(`From,${req.query?.from || ''},To,${req.query?.to || ''}`);
+  lines.push('');
+  lines.push(st.head.map(esc).join(','));
+  for (const row of st.body) lines.push(row.map(esc).join(','));
+  lines.push('');
+  lines.push(st.foot.map(esc).join(','));
+  reply.header('Content-Type', 'text/csv');
+  reply.header('Content-Disposition', `attachment; filename="books-${kind}.csv"`);
+  return lines.join('\n');
+});
+
+app.get('/books/customer-statement/:contactId', { preHandler: [requireAuth, booksGate] }, async (req, reply) => {
+  const contact = db.prepare('SELECT * FROM contacts WHERE id = ? AND user_id = ?').get(req.params.contactId, req.user.id);
+  if (!contact) return reply.code(404).send({ error: 'Contact not found' });
+  const rows = db.prepare(`SELECT id, direction, amount_ngn, balance_after, source, source_ref, note, needs_note, created_by, created_at
+    FROM contact_ledger WHERE user_id = ? AND contact_id = ? ORDER BY id ASC`).all(req.user.id, contact.id);
+  const invoices = db.prepare(`SELECT id, number, status, total, ngn_total, paid_ngn, due_date, created_at
+    FROM invoices WHERE user_id = ? AND contact_id = ? ORDER BY id DESC`).all(req.user.id, contact.id);
+  return {
+    contact: { id: contact.id, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email },
+    balance: Number(contact.debt_ngn || 0),
+    ledger: rows,
+    invoices,
+  };
 });
 
 // ---- multi-channel inbox (whatsapp + instagram + messenger + tiktok + email) ----
