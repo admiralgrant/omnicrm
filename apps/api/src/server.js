@@ -1839,7 +1839,7 @@ const TIERS = {
     trial: '₦5,999 first month',
     staff_cap: 1,
     contact_cap: 100,
-    features: ['dashboard', 'customers', 'product', 'inventory', 'invoices', 'expenses', 'books', 'profile'],
+    features: ['dashboard', 'customers', 'product', 'inventory', 'invoices', 'expenses', 'books', 'profile', 'settings'],
     channels: [],
   },
   start: {
