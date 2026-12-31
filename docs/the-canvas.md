@@ -87,6 +87,7 @@
 | Dashboard, Customers | ✓ | ✓ | ✓ | ✓ |
 | Products, Inventory, Invoices, Expenses, Profile | ✓ | ✓ | ✓ | ✓ |
 | Books (cash book, bank sync, statements, snapshot) | ✓ | ✗ | ✗ | ✗ |
+| Settings (owner + accountant seat) | ✓ | ✓ | ✓ | ✓ |
 | Inbox, Orders, Follow-ups, Feedback, Reports, Pipeline, Mail, Sales | ✗ | ✓ | ✓ | ✓ |
 | Wallet, Chat, Support | ✗ | ✗ | ✓ | ✓ |
 | Ads Studio | ✗ | ✗ | ✓ | ✓ |
@@ -200,3 +201,5 @@ Phone +2, email +2, company +1, hot/urgent/vip tags +3, follow-up set +2, source
 - Tier matrix: 'books' on Basic ONLY (start/grow/scale untouched per user). Gate mirrors the production add-on (org feature switch; org 1 always on). Accountant/Admin roles see Books.
 - UI: sidebar Books (Cash book / Bank sync / Statements tabs), dashboard Business snapshot KPI row for books orgs.
 - Commits: 8ed5c179 (db.js), ea74ccc5 (server.js), c92587db (App.jsx), 0621f999 (Icon.jsx), c59803a3 (vite.config.js preview proxy).
+
+- **Basic tier gained Settings (11 Dec)**: the Basic feature list now includes settings so the owner can add their ONE accountant staff login (staff_cap 1 enforced). Reason: the approved Basic spec is owner + one accountant; without Settings the accountant seat was unreachable from the UI.
